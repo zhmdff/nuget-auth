@@ -7,6 +7,15 @@ public class AuthPackageOptions
     public LockoutOptions Lockout { get; set; } = new();
     public AuditOptions Audit { get; set; } = new();
     public CookieOptions Cookie { get; set; } = new();
+    public RateLimitOptions RateLimit { get; set; } = new();
+}
+
+public class RateLimitOptions
+{
+    public bool EnableRateLimiting { get; set; } = true;
+    public int PermitLimit { get; set; } = 10;
+    public int WindowSeconds { get; set; } = 60;
+    public int QueueLimit { get; set; } = 0;
 }
 
 public class JwtOptions

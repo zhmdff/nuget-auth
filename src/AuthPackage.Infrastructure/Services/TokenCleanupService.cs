@@ -29,7 +29,7 @@ public class TokenCleanupService<TUser> : BackgroundService where TUser : BaseAu
                 using var scope = _serviceProvider.CreateScope();
                 var tokenRepository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
                 
-                await tokenRepository.DeleteExpiredAsync(DateTime.UtcNow.AddDays(-30)); // Keep logs for 30 days
+                await tokenRepository.DeleteExpiredAsync(DateTime.UtcNow.AddDays(-30));
                 _logger.LogInformation("Cleanup of expired tokens completed.");
             }
             catch (Exception ex)

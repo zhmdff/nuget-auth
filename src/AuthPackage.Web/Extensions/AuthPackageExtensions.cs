@@ -13,8 +13,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Threading.RateLimiting;
 
 namespace AuthPackage.Web.Extensions;
 
@@ -67,6 +69,23 @@ public static class AuthPackageExtensions
             opt.AddPolicy("AtLeastLevel2", policy => policy.RequireClaim("AdminLevel", "2", "3", "4", "5"));
         });
 
+        // Rate Limiting
+        if (options.RateLimit.EnableRateLimiting)
+        {
+            services.AddRateLimiter(opt =>
+            {
+                opt.AddFixedWindowLimiter("AuthPolicy", fix =>
+                {
+                    fix.PermitLimit = options.RateLimit.PermitLimit;
+                    fix.Window = TimeSpan.FromSeconds(options.RateLimit.WindowSeconds);
+                    fix.QueueLimit = options.RateLimit.QueueLimit;
+                    fix.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+                });
+                
+                opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            });
+        }
+
         return services;
     }
 
@@ -74,6 +93,12 @@ public static class AuthPackageExtensions
         where TUser : BaseAuthUser, new()
     {
         var group = endpoints.MapGroup("/auth").WithMetadata(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
+        
+        var options = endpoints.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthPackageOptions>>().Value;
+        if (options.RateLimit.EnableRateLimiting)
+        {
+            group.RequireRateLimiting("AuthPolicy");
+        }
 
         group.MapPost("/register", async (RegisterRequest request, IAuthService<TUser> authService, HttpContext context, Microsoft.Extensions.Options.IOptions<AuthPackageOptions> options) =>
         {
