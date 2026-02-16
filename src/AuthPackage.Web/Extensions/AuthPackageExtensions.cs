@@ -73,7 +73,7 @@ public static class AuthPackageExtensions
     public static IEndpointRouteBuilder MapAuthEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : BaseAuthUser, new()
     {
-        var group = endpoints.MapGroup("/auth");
+        var group = endpoints.MapGroup("/auth").WithMetadata(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
 
         group.MapPost("/register", async (RegisterRequest request, IAuthService<TUser> authService, HttpContext context, Microsoft.Extensions.Options.IOptions<AuthPackageOptions> options) =>
         {
