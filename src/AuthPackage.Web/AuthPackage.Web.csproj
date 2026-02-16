@@ -11,6 +11,7 @@
     <Product>Zhmdff Authentication</Product>
     <Description>Production-ready, modular authentication library for ASP.NET Core. Bundles Core and Infrastructure layers into a single package.</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <IsPackable>true</IsPackable>
     <OutputType>Library</OutputType>
     
     <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
