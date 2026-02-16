@@ -1,6 +1,6 @@
-# Zhmdff Authentication (AuthPackage)
+# zhmdff Authentication (AuthPackage)
 
-A powerful, production-ready, modular authentication library for ASP.NET Core. 
+A powerful, production-ready, modular authentication library for ASP.NET Core.
 
 ## 📁 Project Structure
 
@@ -15,12 +15,13 @@ This repository is organized into a clean modular architecture:
 The easiest way to use this library is to install the consolidated package:
 
 ```bash
-dotnet add package Zhmdff.Auth
+dotnet add package zhmdff.Auth
 ```
 
 ### Quick Integration
 
 1. **Add Services**:
+
    ```csharp
    builder.Services.AddAuthPackage<ApplicationUser>(options => {
        options.Jwt.SecretKey = "your-secret-key";
@@ -41,4 +42,5 @@ dotnet add package Zhmdff.Auth
 - [Full Usage Guide](src/AuthPackage.Web/USAGE.md)
 
 ## 📄 License
+
 MIT

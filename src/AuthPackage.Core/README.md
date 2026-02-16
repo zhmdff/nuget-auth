@@ -11,17 +11,18 @@ The foundational library for the **AuthPackage** ecosystem. This project contain
 
 ## 🚀 Getting Started
 
-This package is the foundation of the authentication system. While it can be installed separately, it is best used as part of the **Zhmdff.Auth** bundle.
+This package is the foundation of the authentication system. While it can be installed separately, it is best used as part of the **zhmdff.Auth** bundle.
 
 ### Installation
 
 ```bash
-dotnet add package Zhmdff.Auth
+dotnet add package zhmdff.Auth
 ```
 
 ## 🏗️ Core Components
 
 ### 1. The User Entity
+
 Inherit from `BaseAuthUser` to add your custom application properties while keeping authentication logic intact.
 
 ```csharp
@@ -33,11 +34,14 @@ public class ApplicationUser : BaseAuthUser
 ```
 
 ### 2. Strategy Interfaces
+
 Define how your auth system behaves by implementing or overriding these:
+
 - `ITokenGenerator`: JWT and Refresh Token logic.
 - `IPasswordHasher`: Password security (SHA256/BCrypt/Argon2).
 - `ILockoutPolicy`: Brute-force protection rules.
 - `IAuditLogger`: Custom activity tracking.
 
 ## 📄 License
+
 This project is licensed under the MIT License.

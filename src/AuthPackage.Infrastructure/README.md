@@ -15,24 +15,28 @@ The implementation layer of the **AuthPackage** ecosystem. This library provides
 
 ## 🚀 Getting Started
 
-This package is included automatically when you install the **Zhmdff.Auth** bundle.
+This package is included automatically when you install the **zhmdff.Auth** bundle.
 
 ### Installation
 
 ```bash
-dotnet add package Zhmdff.Auth
+dotnet add package zhmdff.Auth
 ```
 
 ## 🏗️ Key Components
 
 ### 1. AuthDbContext<TUser>
+
 A generic base class for your database context. It automatically handles the mapping for `RefreshToken` and `AuditLog` entities.
 
 ### 2. Transactional Service Layer
+
 The `AuthService` handles complex operations (like registration or login) by wrapping multiple repository calls into a single database transaction, ensuring data integrity.
 
 ### 3. Background Cleanup
+
 Includes a `TokenCleanupService` (BackgroundService) that automatically cleans up expired refresh tokens from your database on a configurable interval.
 
 ## 📄 License
+
 This project is licensed under the MIT License.

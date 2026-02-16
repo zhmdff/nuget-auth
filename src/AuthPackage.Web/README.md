@@ -1,6 +1,6 @@
-# Zhmdff.Auth
+# zhmdff.Auth
 
-The primary package for the **Zhmdff Authentication** ecosystem. This library bundles Core, Infrastructure, and Web layers into a single, easy-to-use package for ASP.NET Core applications.
+The primary package for the **zhmdff Authentication** ecosystem. This library bundles Core, Infrastructure, and Web layers into a single, easy-to-use package for ASP.NET Core applications.
 
 ## 📦 Features
 
@@ -15,19 +15,23 @@ The primary package for the **Zhmdff Authentication** ecosystem. This library bu
 ### Installation
 
 ```bash
-dotnet add package Zhmdff.Auth
+dotnet add package zhmdff.Auth
 ```
 
 ## 🏗️ Core Components
 
 ### 1. AddAuthPackage Extension
+
 Registers all required services from Core and Infrastructure with sensible production-ready defaults.
 
 ### 2. MapAuthEndpoints
+
 A powerful extension that injects standard authentication endpoints directly into your application's routing table.
 
 ### 3. Predefined Policies
+
 Standardizes your authorization logic across the application using built-in roles and admin levels.
 
 ## 📄 License
+
 This project is licensed under the MIT License.
