@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>Zhmdff.Auth</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Zhmdff</Authors>
+    <Company>Zhmdff</Company>
+    <Product>Zhmdff Authentication</Product>
+    <Description>Production-ready, modular authentication library for ASP.NET Core. Bundles Core and Infrastructure layers into a single package.</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    
+    <!-- Bundling Project References -->
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- We use PrivateAssets="All" so these don't show up as separate NuGet dependencies -->
+    <ProjectReference Include="..\AuthPackage.Core\AuthPackage.Core.csproj" PrivateAssets="All" />
+    <ProjectReference Include="..\AuthPackage.Infrastructure\AuthPackage.Infrastructure.csproj" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Public dependencies that the consumer project will need -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

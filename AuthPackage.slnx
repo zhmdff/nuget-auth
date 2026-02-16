@@ -1,3 +1,5 @@
 <Solution>
-  <Project Path="AuthPackage.csproj" />
+  <Project Path="src\AuthPackage.Core\AuthPackage.Core.csproj" />
+  <Project Path="src\AuthPackage.Infrastructure\AuthPackage.Infrastructure.csproj" />
+  <Project Path="src\AuthPackage.Web\AuthPackage.Web.csproj" />
 </Solution>
