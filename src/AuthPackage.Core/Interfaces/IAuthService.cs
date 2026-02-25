@@ -20,5 +20,5 @@ public class AuthResult
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
     public string? ErrorMessage { get; set; }
-    public BaseAuthUser? User { get; set; }
+    public object? User { get; set; }
 }

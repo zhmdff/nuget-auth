@@ -76,8 +76,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
         catch (Exception ex)
         {
-            await transaction.RollbackAsync();
-            return new AuthResult { Success = false, ErrorMessage = "Registration failed: " + ex.Message };
+            try { await transaction.RollbackAsync(); } catch { }
+            return new AuthResult { Success = false, ErrorMessage = "Registration failed: " + ex.Message + " | Inner: " + ex.InnerException?.Message };
         }
     }
 
@@ -142,8 +142,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
         catch (Exception ex)
         {
-            await transaction.RollbackAsync();
-            return new AuthResult { Success = false, ErrorMessage = "Login failed: " + ex.Message };
+            try { await transaction.RollbackAsync(); } catch { }
+            return new AuthResult { Success = false, ErrorMessage = "Login failed: " + ex.Message + " | Inner: " + ex.InnerException?.Message };
         }
     }
 
@@ -207,8 +207,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
         catch (Exception ex)
         {
-            await transaction.RollbackAsync();
-            return new AuthResult { Success = false, ErrorMessage = "Refresh failed: " + ex.Message };
+            try { await transaction.RollbackAsync(); } catch { }
+            return new AuthResult { Success = false, ErrorMessage = "Refresh failed: " + ex.Message + " | Inner: " + ex.InnerException?.Message };
         }
     }
 

@@ -8,6 +8,7 @@ public abstract class BaseAuthUser
 
     [Required]
     [MaxLength(500)]
+    [System.Text.Json.Serialization.JsonIgnore]
     public string PasswordHash { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -37,6 +38,7 @@ public abstract class BaseAuthUser
 
     public int AdminLevel { get; set; } = 0;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 }
 
