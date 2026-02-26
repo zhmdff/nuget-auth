@@ -8,6 +8,33 @@ public class AuthPackageOptions
     public AuditOptions Audit { get; set; } = new();
     public CookieOptions Cookie { get; set; } = new();
     public RateLimitOptions RateLimit { get; set; } = new();
+    public SuperAdminOptions SuperAdmin { get; set; } = new();
+    public EmergencyAccessOptions EmergencyAccess { get; set; } = new();
+    public DatabaseOptions Database { get; set; } = new();
+
+    /// <summary>
+    /// Unique project identifier embedded in every JWT.
+    /// Set via AUTH_PROJECT_ID environment variable.
+    /// </summary>
+    public string ProjectId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Secret used to verify ENV authenticity (AUTH_ENV_SECRET).
+    /// </summary>
+    public string EnvSecret { get; set; } = string.Empty;
+}
+
+public class DatabaseOptions
+{
+    /// <summary>
+    /// postgres | mssql — set via AUTH_DB_PROVIDER
+    /// </summary>
+    public string Provider { get; set; } = "mssql";
+
+    /// <summary>
+    /// Full EF connection string — set via AUTH_DB_CONNECTION_STRING
+    /// </summary>
+    public string ConnectionString { get; set; } = string.Empty;
 }
 
 public class RateLimitOptions
@@ -20,14 +47,22 @@ public class RateLimitOptions
 
 public class JwtOptions
 {
+    /// <summary>AUTH_JWT_SECRET</summary>
     public string SecretKey { get; set; } = string.Empty;
+
+    /// <summary>AUTH_JWT_ISSUER</summary>
     public string Issuer { get; set; } = string.Empty;
+
+    /// <summary>AUTH_JWT_AUDIENCE</summary>
     public string Audience { get; set; } = string.Empty;
+
+    /// <summary>AUTH_JWT_EXP_MINUTES</summary>
     public int ExpiryMinutes { get; set; } = 60;
 }
 
 public class RefreshTokenOptions
 {
+    /// <summary>AUTH_REFRESH_TOKEN_EXP_DAYS</summary>
     public int ExpiryDays { get; set; } = 7;
     public bool RotateTokens { get; set; } = true;
 }
@@ -46,8 +81,40 @@ public class AuditOptions
 public class CookieOptions
 {
     public bool UseCookies { get; set; } = true;
-    public string CookieName { get; set; } = "RefreshToken";
+    public string CookieName { get; set; } = "auth_refresh";
     public bool HttpOnly { get; set; } = true;
     public bool Secure { get; set; } = true;
-    public string SameSite { get; set; } = "Lax";
+    public string SameSite { get; set; } = "Strict";
+}
+
+public class SuperAdminOptions
+{
+    /// <summary>AUTH_SUPERADMIN_USERNAME</summary>
+    public string? Username { get; set; }
+
+    /// <summary>AUTH_SUPERADMIN_EMAIL</summary>
+    public string? Email { get; set; }
+
+    /// <summary>AUTH_SUPERADMIN_PHONE</summary>
+    public string? Phone { get; set; }
+
+    /// <summary>AUTH_SUPERADMIN_PASSWORD (plain, hashed internally)</summary>
+    public string? Password { get; set; }
+
+    /// <summary>AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS</summary>
+    public bool CreateIfNotExists { get; set; } = false;
+
+    public const string RoleName = "SuperAdmin";
+}
+
+public class EmergencyAccessOptions
+{
+    /// <summary>AUTH_EMERGENCY_ACCESS_ENABLED</summary>
+    public bool Enabled { get; set; } = false;
+
+    /// <summary>AUTH_EMERGENCY_ACCESS_KEY</summary>
+    public string? Key { get; set; }
+
+    /// <summary>Token TTL in minutes (default: 5 minutes)</summary>
+    public int TokenExpiryMinutes { get; set; } = 5;
 }

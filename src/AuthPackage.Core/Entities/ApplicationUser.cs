@@ -4,7 +4,7 @@ namespace AuthPackage.Core.Entities;
 
 public abstract class BaseAuthUser
 {
-    public int Id { get; set; }
+    public Guid Id { get; set; } = Guid.NewGuid();
 
     [Required]
     [MaxLength(500)]
@@ -12,34 +12,54 @@ public abstract class BaseAuthUser
     public string PasswordHash { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    
+
     public bool IsActive { get; set; } = true;
-    
+
+    public bool IsDeleted { get; set; } = false;
+
     public DateTime? LastLoginAt { get; set; }
-    
+
     public int FailedLoginAttempts { get; set; } = 0;
-    
+
     public DateTime? LockoutEnd { get; set; }
 
-    [MaxLength(100)]
+    [MaxLength(256)]
     public string? Email { get; set; }
-    
-    [MaxLength(50)]
-    public string? Username { get; set; }
-    
+
+    [MaxLength(256)]
+    public string? NormalizedEmail { get; set; }
+
+    [MaxLength(256)]
+    public string? UserName { get; set; }
+
+    [MaxLength(256)]
+    public string? NormalizedUserName { get; set; }
+
     [MaxLength(20)]
     public string? PhoneNumber { get; set; }
+
+    [MaxLength(25)]
+    public string? NormalizedPhoneNumber { get; set; }
 
     [MaxLength(100)]
     public string? FullName { get; set; }
 
-    [MaxLength(50)]
-    public string Role { get; set; } = "User";
+    // Verification flags
+    public bool EmailConfirmed { get; set; } = false;
+    public bool PhoneNumberConfirmed { get; set; } = false;
 
-    public int AdminLevel { get; set; } = 0;
+    // 2FA
+    public bool TwoFactorEnabled { get; set; } = false;
+
+    [MaxLength(256)]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? TwoFactorSecret { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public virtual ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
 }
 
 public class ApplicationUser : BaseAuthUser

@@ -3,7 +3,6 @@ using AuthPackage.Core.Interfaces;
 using AuthPackage.Core.Options;
 using AuthPackage.Infrastructure.Data;
 using Microsoft.Extensions.Options;
-using System.Security.Claims;
 
 namespace AuthPackage.Infrastructure.Services;
 
@@ -11,52 +10,88 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 {
     private readonly IUserRepository<TUser> _userRepository;
     private readonly IRefreshTokenRepository _tokenRepository;
+    private readonly IRoleRepository _roleRepository;
+    private readonly IPermissionRepository _permissionRepository;
     private readonly ITokenGenerator _tokenGenerator;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ILockoutPolicy _lockoutPolicy;
     private readonly IAuditLogger _auditLogger;
     private readonly IAuthEventHandler _eventHandler;
+    private readonly IPermissionResolver _permissionResolver;
+    private readonly IUserClaimsEnricher _claimsEnricher;
     private readonly AuthDbContext<TUser> _context;
     private readonly AuthPackageOptions _options;
 
     public AuthService(
         IUserRepository<TUser> userRepository,
         IRefreshTokenRepository tokenRepository,
+        IRoleRepository roleRepository,
+        IPermissionRepository permissionRepository,
         ITokenGenerator tokenGenerator,
         IPasswordHasher passwordHasher,
         ILockoutPolicy lockoutPolicy,
         IAuditLogger auditLogger,
         IAuthEventHandler eventHandler,
+        IPermissionResolver permissionResolver,
+        IUserClaimsEnricher claimsEnricher,
         AuthDbContext<TUser> context,
         IOptions<AuthPackageOptions> options)
     {
         _userRepository = userRepository;
         _tokenRepository = tokenRepository;
+        _roleRepository = roleRepository;
+        _permissionRepository = permissionRepository;
         _tokenGenerator = tokenGenerator;
         _passwordHasher = passwordHasher;
         _lockoutPolicy = lockoutPolicy;
         _auditLogger = auditLogger;
         _eventHandler = eventHandler;
+        _permissionResolver = permissionResolver;
+        _claimsEnricher = claimsEnricher;
         _context = context;
         _options = options.Value;
     }
 
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata)
     {
-        var existing = await _userRepository.GetByIdentifierAsync(request.Identifier);
+        // Determine identifiers
+        string? email = request.Email;
+        string? userName = request.UserName;
+        string? phone = request.PhoneNumber;
+
+        // If only Identifier is provided, auto-detect type
+        if (email == null && userName == null && phone == null && !string.IsNullOrEmpty(request.Identifier))
+        {
+            if (request.Identifier.Contains('@'))
+                email = request.Identifier;
+            else if (IsPhoneNumber(request.Identifier))
+                phone = request.Identifier;
+            else
+                userName = request.Identifier;
+        }
+
+        // Check for existing user
+        var existing = await _userRepository.GetByIdentifierAsync(
+            email ?? userName ?? phone ?? request.Identifier ?? "");
         if (existing != null)
         {
+            await _auditLogger.LogAsync("UserRegistration", false, "User",
+                null, "User already exists", null, metadata.IpAddress, metadata.UserAgent);
             return new AuthResult { Success = false, ErrorMessage = "User already exists" };
         }
 
         var user = new TUser
         {
-            Email = request.Identifier.Contains("@") ? request.Identifier : null,
-            Username = !request.Identifier.Contains("@") ? request.Identifier : null,
+            Email = email,
+            NormalizedEmail = email?.Trim().ToUpperInvariant(),
+            UserName = userName,
+            NormalizedUserName = userName?.Trim().ToUpperInvariant(),
+            PhoneNumber = phone,
+            NormalizedPhoneNumber = phone != null ? NormalizePhone(phone) : null,
             PasswordHash = _passwordHasher.HashPassword(request.Password),
             FullName = request.FullName,
-            Role = request.Role ?? "User",
-            AdminLevel = request.AdminLevel,
+            IsActive = true,
+            IsDeleted = false,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -64,20 +99,23 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         try
         {
             await _userRepository.CreateAsync(user);
-            await _context.SaveChangesAsync(); // Get the ID
+            await _context.SaveChangesAsync();
 
-            await _auditLogger.LogAsync("UserRegistration", "User", user.Id.ToString(), null, "Created", user.Id, metadata.IpAddress, metadata.UserAgent);
+            await _auditLogger.LogAsync("UserRegistration", true, "User",
+                user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
             await _eventHandler.OnUserCreatedAsync(user);
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            return new AuthResult { Success = true, User = user };
+            return new AuthResult { Success = true, User = SanitizeUser(user) };
         }
         catch (Exception ex)
         {
             try { await transaction.RollbackAsync(); } catch { }
-            return new AuthResult { Success = false, ErrorMessage = "Registration failed: " + ex.Message + " | Inner: " + ex.InnerException?.Message };
+            await _auditLogger.LogAsync("UserRegistration", false, "User",
+                null, ex.Message, null, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Registration failed: " + ex.Message };
         }
     }
 
@@ -86,24 +124,57 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         var user = await _userRepository.GetByIdentifierAsync(request.Identifier);
         if (user == null)
         {
+            await _auditLogger.LogAsync("Login", false, "User",
+                null, "User not found", null, metadata.IpAddress, metadata.UserAgent);
+            await _eventHandler.OnLoginFailureAsync(request.Identifier, "User not found");
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
+        }
+
+        if (user.IsDeleted)
+        {
+            await _auditLogger.LogAsync("Login", false, "User",
+                user.Id.ToString(), "Account deleted", user.Id, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
+        }
+
+        if (!user.IsActive)
+        {
+            await _auditLogger.LogAsync("Login", false, "User",
+                user.Id.ToString(), "Account inactive", user.Id, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
         }
 
         if (_lockoutPolicy.IsLockedOut(user))
         {
-            return new AuthResult { Success = false, ErrorMessage = "Account is locked" };
+            await _auditLogger.LogAsync("Login", false, "User",
+                user.Id.ToString(), "Account locked", user.Id, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked" };
         }
 
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
+            var wasLockedBefore = user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow;
             _lockoutPolicy.RecordFailedAttempt(user);
+
+            await _userRepository.UpdateAsync(user);
             await _context.SaveChangesAsync();
+
+            if (!wasLockedBefore && _lockoutPolicy.IsLockedOut(user))
+                await _eventHandler.OnAccountLockedAsync(user);
+
+            await _auditLogger.LogAsync("Login", false, "User",
+                user.Id.ToString(), "Invalid password", user.Id, metadata.IpAddress, metadata.UserAgent);
             await _eventHandler.OnLoginFailureAsync(request.Identifier, "Invalid password");
+
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
 
         _lockoutPolicy.ResetAttempts(user);
         user.LastLoginAt = DateTime.UtcNow;
+
+        var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+        var permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
+        var extraClaims = await _claimsEnricher.EnrichAsync(user);
 
         var tokenFamily = Guid.NewGuid().ToString();
         var refreshTokenValue = _tokenGenerator.GenerateRefreshToken();
@@ -124,26 +195,29 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         {
             await _tokenRepository.CreateAsync(refreshToken);
             await _userRepository.UpdateAsync(user);
-            await _auditLogger.LogAsync("Login", "User", user.Id.ToString(), null, "Success", user.Id, metadata.IpAddress, metadata.UserAgent);
+            await _auditLogger.LogAsync("Login", true, "User",
+                user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
             await _eventHandler.OnLoginSuccessAsync(user);
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var accessToken = _tokenGenerator.GenerateAccessToken(user, Enumerable.Empty<Claim>());
+            var accessToken = _tokenGenerator.GenerateAccessToken(user, roles, permissions, extraClaims);
 
             return new AuthResult
             {
                 Success = true,
                 AccessToken = accessToken,
                 RefreshToken = refreshTokenValue,
-                User = user
+                User = SanitizeUser(user),
+                Roles = roles,
+                Permissions = permissions
             };
         }
         catch (Exception ex)
         {
             try { await transaction.RollbackAsync(); } catch { }
-            return new AuthResult { Success = false, ErrorMessage = "Login failed: " + ex.Message + " | Inner: " + ex.InnerException?.Message };
+            return new AuthResult { Success = false, ErrorMessage = "Login failed: " + ex.Message };
         }
     }
 
@@ -156,20 +230,24 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         {
             if (token != null && (token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow))
             {
-                // Potential reuse attack or expired, revoke family
                 await _tokenRepository.RevokeFamilyAsync(token.TokenFamily!);
                 await _context.SaveChangesAsync();
             }
+
+            await _auditLogger.LogAsync("TokenRefresh", false, "RefreshToken",
+                null, "Invalid or expired token", null, metadata.IpAddress, metadata.UserAgent);
             return new AuthResult { Success = false, ErrorMessage = "Invalid refresh token" };
         }
 
         var user = await _userRepository.GetByIdAsync(token.UserId);
-        if (user == null || !user.IsActive)
+        if (user == null || user.IsDeleted || !user.IsActive)
         {
+            await _auditLogger.LogAsync("TokenRefresh", false, "User",
+                token.UserId.ToString(), "User not found or inactive", token.UserId, metadata.IpAddress, metadata.UserAgent);
             return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
         }
 
-        // Token rotation
+        // Rotate token
         token.IsRevoked = true;
         token.RevokedAt = DateTime.UtcNow;
         token.ReplacedByToken = "ROTATED";
@@ -187,29 +265,105 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             UserAgent = metadata.UserAgent
         };
 
+        var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+        var permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
+        var extraClaims = await _claimsEnricher.EnrichAsync(user);
+
         await using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
             await _tokenRepository.UpdateAsync(token);
             await _tokenRepository.CreateAsync(newRefreshToken);
+            await _auditLogger.LogAsync("TokenRefresh", true, "User",
+                user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
+
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var accessToken = _tokenGenerator.GenerateAccessToken(user, Enumerable.Empty<Claim>());
+            var accessToken = _tokenGenerator.GenerateAccessToken(user, roles, permissions, extraClaims);
 
             return new AuthResult
             {
                 Success = true,
                 AccessToken = accessToken,
                 RefreshToken = newRefreshTokenValue,
-                User = user
+                User = SanitizeUser(user),
+                Roles = roles,
+                Permissions = permissions
             };
         }
         catch (Exception ex)
         {
             try { await transaction.RollbackAsync(); } catch { }
-            return new AuthResult { Success = false, ErrorMessage = "Refresh failed: " + ex.Message + " | Inner: " + ex.InnerException?.Message };
+            return new AuthResult { Success = false, ErrorMessage = "Refresh failed: " + ex.Message };
         }
+    }
+
+    public async Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+            return new AuthResult { Success = false, ErrorMessage = "User not found" };
+
+        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash))
+        {
+            await _auditLogger.LogAsync("PasswordChange", false, "User",
+                userId.ToString(), "Wrong current password", userId, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
+        }
+
+        user.PasswordHash = _passwordHasher.HashPassword(newPassword);
+        await _userRepository.UpdateAsync(user);
+        await _context.SaveChangesAsync();
+
+        await _auditLogger.LogAsync("PasswordChange", true, "User",
+            userId.ToString(), null, userId, metadata.IpAddress, metadata.UserAgent);
+        await _eventHandler.OnPasswordChangedAsync(user);
+
+        return new AuthResult { Success = true };
+    }
+
+    public async Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)
+    {
+        if (!_options.EmergencyAccess.Enabled || string.IsNullOrEmpty(_options.EmergencyAccess.Key))
+        {
+            await _auditLogger.LogAsync("EmergencyAccessUsed", false, "System",
+                null, "Emergency access disabled", null, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Emergency access is disabled" };
+        }
+
+        if (emergencyKey != _options.EmergencyAccess.Key)
+        {
+            await _auditLogger.LogAsync("EmergencyAccessUsed", false, "System",
+                null, "Invalid emergency key", null, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Invalid emergency key" };
+        }
+
+        // Create a synthetic emergency user for token generation
+        var emergencyUser = new TUser
+        {
+            Id = Guid.Empty,
+            UserName = "__emergency__",
+            FullName = "Emergency Access"
+        };
+
+        var token = _tokenGenerator.GenerateAccessToken(
+            emergencyUser,
+            new[] { SuperAdminOptions.RoleName, "Emergency" },
+            Enumerable.Empty<string>(),
+            null,
+            _options.EmergencyAccess.TokenExpiryMinutes);
+
+        await _auditLogger.LogAsync("EmergencyAccessUsed", true, "System",
+            null, null, null, metadata.IpAddress, metadata.UserAgent);
+        await _eventHandler.OnEmergencyAccessUsedAsync(metadata.IpAddress ?? "unknown");
+
+        return new AuthResult
+        {
+            Success = true,
+            AccessToken = token,
+            ErrorMessage = null
+        };
     }
 
     public async Task LogoutAsync(string refreshTokenValue)
@@ -221,5 +375,39 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             await _tokenRepository.RevokeFamilyAsync(token.TokenFamily!);
             await _context.SaveChangesAsync();
         }
+    }
+
+    private static object SanitizeUser(TUser user)
+    {
+        return new
+        {
+            user.Id,
+            user.UserName,
+            user.Email,
+            user.PhoneNumber,
+            user.FullName,
+            user.IsActive,
+            user.CreatedAt,
+            user.LastLoginAt,
+            user.EmailConfirmed,
+            user.PhoneNumberConfirmed,
+            user.TwoFactorEnabled
+        };
+    }
+
+    private static bool IsPhoneNumber(string s)
+    {
+        var stripped = s.Replace("+", "").Replace("-", "").Replace(" ", "");
+        return stripped.Length >= 7 && stripped.All(char.IsDigit);
+    }
+
+    private static string NormalizePhone(string phone)
+    {
+        var result = new System.Text.StringBuilder();
+        foreach (var c in phone)
+        {
+            if (c == '+' || char.IsDigit(c)) result.Append(c);
+        }
+        return result.ToString();
     }
 }

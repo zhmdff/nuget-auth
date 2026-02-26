@@ -5,25 +5,33 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>1.0.7</Version>
+    <Version>2.0.0</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
-    <Description>Production-ready, modular authentication library for ASP.NET Core. Bundles Core and Infrastructure layers into a single package.</Description>
+    <Description>
+      Enterprise-grade, modular authentication library for ASP.NET Core.
+      Features: PostgreSQL/MSSQL provider abstraction, dynamic RBAC, SuperAdmin ENV seeder,
+      audit logging, JWT hardening with refresh rotation, emergency access system,
+      multi-identifier login (email/phone/username), soft delete, 2FA, Admin API endpoints.
+    </Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IsPackable>true</IsPackable>
     <OutputType>Library</OutputType>
-    
+    <PackageTags>auth;authentication;jwt;aspnetcore;rbac;identity</PackageTags>
     <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
 
-    <!-- Bundling Project References -->
+    <!-- Bundle all sub-projects into one NuGet package -->
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- We use PrivateAssets="All" so these don't show up as separate NuGet dependencies -->
+    <!-- All sub-projects bundled with PrivateAssets="All" -->
     <ProjectReference Include="..\AuthPackage.Core\AuthPackage.Core.csproj" PrivateAssets="All" />
     <ProjectReference Include="..\AuthPackage.Infrastructure\AuthPackage.Infrastructure.csproj" PrivateAssets="All" />
+    <ProjectReference Include="..\AuthPackage.Seeder\AuthPackage.Seeder.csproj" PrivateAssets="All" />
+    <ProjectReference Include="..\AuthPackage.EmergencyAccess\AuthPackage.EmergencyAccess.csproj" PrivateAssets="All" />
+    <ProjectReference Include="..\AuthPackage.AdminAPI\AuthPackage.AdminAPI.csproj" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>

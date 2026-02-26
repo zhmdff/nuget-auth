@@ -16,28 +16,92 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
     public virtual DbSet<TUser> Users { get; set; } = null!;
     public virtual DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
     public virtual DbSet<AuditLog> AuditLogs { get; set; } = null!;
+    public virtual DbSet<Role> Roles { get; set; } = null!;
+    public virtual DbSet<Permission> Permissions { get; set; } = null!;
+    public virtual DbSet<RolePermission> RolePermissions { get; set; } = null!;
+    public virtual DbSet<UserRole> UserRoles { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
+        // User indexes — provider-agnostic filtered indexes
         modelBuilder.Entity<TUser>(entity =>
         {
-            entity.HasIndex(u => u.Email).IsUnique().HasFilter("[Email] IS NOT NULL");
-            entity.HasIndex(u => u.Username).IsUnique().HasFilter("[Username] IS NOT NULL");
-            entity.HasIndex(u => u.PhoneNumber).IsUnique().HasFilter("[PhoneNumber] IS NOT NULL");
+            entity.HasKey(u => u.Id);
+            entity.HasIndex(u => u.NormalizedEmail).IsUnique().HasFilter(null);
+            entity.HasIndex(u => u.NormalizedUserName).IsUnique().HasFilter(null);
+            entity.HasIndex(u => u.NormalizedPhoneNumber).IsUnique().HasFilter(null);
+            entity.HasIndex(u => u.IsDeleted);
+            entity.HasIndex(u => u.IsActive);
+
+            entity.HasMany(u => u.RefreshTokens)
+                  .WithOne()
+                  .HasForeignKey(rt => rt.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(u => u.UserRoles)
+                  .WithOne()
+                  .HasForeignKey(ur => ur.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // RefreshToken
         modelBuilder.Entity<RefreshToken>(entity =>
         {
+            entity.HasKey(t => t.Id);
             entity.HasIndex(t => t.TokenHash).IsUnique();
             entity.HasIndex(t => t.TokenFamily);
         });
 
+        // AuditLog
         modelBuilder.Entity<AuditLog>(entity =>
         {
+            entity.HasKey(l => l.Id);
             entity.HasIndex(l => l.Timestamp);
             entity.HasIndex(l => l.UserId);
+            entity.HasIndex(l => l.ActionType);
+        });
+
+        // Role
+        modelBuilder.Entity<Role>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.HasIndex(r => r.NormalizedName).IsUnique();
+        });
+
+        // Permission
+        modelBuilder.Entity<Permission>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.HasIndex(p => p.NormalizedName).IsUnique();
+        });
+
+        // RolePermission composite PK
+        modelBuilder.Entity<RolePermission>(entity =>
+        {
+            entity.HasKey(rp => new { rp.RoleId, rp.PermissionId });
+
+            entity.HasOne(rp => rp.Role)
+                  .WithMany(r => r.RolePermissions)
+                  .HasForeignKey(rp => rp.RoleId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(rp => rp.Permission)
+                  .WithMany(p => p.RolePermissions)
+                  .HasForeignKey(rp => rp.PermissionId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // UserRole composite PK
+        modelBuilder.Entity<UserRole>(entity =>
+        {
+            entity.HasKey(ur => new { ur.UserId, ur.RoleId });
+
+            entity.HasOne(ur => ur.Role)
+                  .WithMany(r => r.UserRoles)
+                  .HasForeignKey(ur => ur.RoleId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

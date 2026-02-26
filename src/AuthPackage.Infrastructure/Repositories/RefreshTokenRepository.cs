@@ -38,7 +38,10 @@ public class RefreshTokenRepository<TUser> : IRefreshTokenRepository where TUser
 
     public async Task RevokeFamilyAsync(string tokenFamily)
     {
-        var tokens = await _context.RefreshTokens.Where(t => t.TokenFamily == tokenFamily).ToListAsync();
+        var tokens = await _context.RefreshTokens
+            .Where(t => t.TokenFamily == tokenFamily && !t.IsRevoked)
+            .ToListAsync();
+
         foreach (var token in tokens)
         {
             token.IsRevoked = true;
@@ -48,7 +51,10 @@ public class RefreshTokenRepository<TUser> : IRefreshTokenRepository where TUser
 
     public async Task DeleteExpiredAsync(DateTime before)
     {
-        var expired = await _context.RefreshTokens.Where(t => t.ExpiresAt < before || t.IsRevoked).ToListAsync();
+        var expired = await _context.RefreshTokens
+            .Where(t => t.ExpiresAt < before || t.IsRevoked)
+            .ToListAsync();
+
         _context.RefreshTokens.RemoveRange(expired);
     }
 }

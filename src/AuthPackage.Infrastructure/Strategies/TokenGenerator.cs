@@ -19,27 +19,38 @@ public class TokenGenerator : ITokenGenerator
         _options = options.Value;
     }
 
-    public string GenerateAccessToken(BaseAuthUser user, IEnumerable<Claim> additionalClaims)
+    public string GenerateAccessToken(
+        BaseAuthUser user,
+        IEnumerable<string> roles,
+        IEnumerable<string> permissions,
+        IEnumerable<Claim>? additionalClaims = null,
+        int? overrideExpiryMinutes = null)
     {
         var claims = new List<Claim>
         {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Email, user.Email ?? ""),
-            new(ClaimTypes.Name, user.Username ?? user.FullName ?? ""),
-            new(ClaimTypes.Role, user.Role),
-            new("AdminLevel", user.AdminLevel.ToString())
+            new(ClaimTypes.Name, user.UserName ?? user.FullName ?? ""),
         };
 
-        claims.AddRange(additionalClaims);
+        // Project ID claim for multi-project isolation
+        if (!string.IsNullOrEmpty(_options.ProjectId))
+            claims.Add(new("project_id", _options.ProjectId));
 
-        var expiryMinutes = _options.Jwt.ExpiryMinutes;
-        
-        // Example role-based logic: Admins get shorter session for security, or longer if requested
-        if (user.Role == "Admin" || user.Role == "SuperAdmin")
-        {
-            // expiryMinutes = 15; // Shorter for admins
-        }
+        // Roles as repeated claims (standard JWT pattern)
+        foreach (var role in roles)
+            claims.Add(new(ClaimTypes.Role, role));
 
+        // Permissions as repeated claims
+        foreach (var perm in permissions)
+            claims.Add(new("permission", perm));
+
+        if (additionalClaims != null)
+            claims.AddRange(additionalClaims);
+
+        var expiryMinutes = overrideExpiryMinutes ?? _options.Jwt.ExpiryMinutes;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Jwt.SecretKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
