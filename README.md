@@ -43,6 +43,9 @@ graph TD
 dotnet add package Zhmdff.Auth --version 2.0.0
 ```
 
+> [!TIP]
+> **Zero Extra Dependencies**: This package automatically bundles the required EF Core drivers for both **PostgreSQL** (`Npgsql`) and **SQL Server** (`Microsoft.Data.SqlClient`). You do **not** need to install additional database provider packages.
+
 ---
 
 ## ⚙️ Mandatory Configuration

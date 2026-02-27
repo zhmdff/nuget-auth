@@ -4,6 +4,17 @@ This guide provides technical snippets and configuration examples for integratin
 
 ---
 
+## 🚀 Installation
+
+```bash
+dotnet add package Zhmdff.Auth --version 2.0.0
+```
+
+> [!NOTE]
+> All necessary database drivers (PostgreSQL and MSSQL) are **bundled** with this package. No additional packages are required to use `postgres` or `mssql` providers.
+
+---
+
 ## 1. Environment Configuration
 
 The package is designed for **Environment-First configuration**. Populate your `.env` or `appsettings.json` with these keys:
