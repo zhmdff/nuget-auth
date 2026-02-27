@@ -1,47 +1,56 @@
-# AuthPackage.Core
+# Zhmdff.Auth.Core — The Foundation Layer
 
-The foundational library for the **AuthPackage** ecosystem. This project contains the essential entities, interfaces, and configuration models required to implement a robust, production-ready authentication system in ASP.NET Core.
+[![NuGet](https://img.shields.io/badge/nuget-Zhmdff.Auth.Core-blue)](https://www.nuget.org/packages/Zhmdff.Auth)
+[![.NET](https://img.shields.io/badge/.NET-8.0-purple)](https://dotnet.microsoft.com/)
 
-## 📦 Features
+`AuthPackage.Core` is the zero-dependency foundation of the Zhmdff.Auth ecosystem. It defines the essential contracts, entities, and configuration models that drive the entire authentication stack.
 
-- **Base Entities**: Standardized `BaseAuthUser`, `RefreshToken`, and `AuditLog` models.
-- **Generic Architecture**: Interfaces for Services, Repositories, and Strategy-based components.
-- **Fluent Configuration**: Strongly-typed options for JWT, Refresh Tokens, Lockout policies, and Audit logging.
-- **Extensibility Points**: Defined strategy interfaces (`IPasswordHasher`, `ITokenGenerator`, etc.) to allow complete customization.
+---
 
-## 🚀 Getting Started
+## 🏛 Core Responsibility
 
-This package is the foundation of the authentication system. While it can be installed separately, it is best used as part of the **zhmdff.Auth** bundle.
+This layer follows the **Dependency Inversion Principle**. It contains no implementation details (no database logic, no hashing algorithms, no web framework dependencies). It defines *what* the system should do, while other layers define *how*.
 
-### Installation
-
-```bash
-dotnet add package zhmdff.Auth
+```mermaid
+graph LR
+    Core[AuthPackage.Core] -->|Interfaces/Entities| Infrastructure[AuthPackage.Infrastructure]
+    Core -->|Interfaces/Entities| Web[AuthPackage.Web]
+    Core -->|Interfaces/Entities| Admin[AuthPackage.AdminAPI]
 ```
 
-## 🏗️ Core Components
+---
 
-### 1. The User Entity
+## 📦 Key Components
 
-Inherit from `BaseAuthUser` to add your custom application properties while keeping authentication logic intact.
-
-```csharp
-public class ApplicationUser : BaseAuthUser
-{
-    public string bio { get; set; }
-    public string AvatarUrl { get; set; }
-}
-```
+### 1. Domain Entities
+*   **BaseAuthUser**: The polymorphic base for your user system. Includes security metadata (failed attempts, lockout, soft-delete).
+*   **Role & Permission**: Dynamic RBAC system allowing granular control at runtime.
+*   **AuditLog**: Immutable schema for tracking security events.
+*   **RefreshToken**: Secure schema for session persistence.
 
 ### 2. Strategy Interfaces
+The "Brain" of the system is replaceable via these contracts:
+*   `IPasswordHasher`: Secure hashing (e.g., BCrypt, Argon2).
+*   `ITokenGenerator`: JWT and Refresh Token emission.
+*   `ILockoutPolicy`: Rules for account protection.
+*   `IPermissionResolver`: Logic for resolving complex RBAC chains.
 
-Define how your auth system behaves by implementing or overriding these:
+### 3. Options Models
+Strongly-typed configurations for:
+*   JWT Lifespan & Signing.
+*   Refresh Token Rotation.
+*   Account Lockout Thresholds.
+*   Security Cookie Policies.
 
-- `ITokenGenerator`: JWT and Refresh Token logic.
-- `IPasswordHasher`: Password security (SHA256/BCrypt/Argon2).
-- `ILockoutPolicy`: Brute-force protection rules.
-- `IAuditLogger`: Custom activity tracking.
+---
+
+## 🚀 Architectural Benefits
+
+*   **Purity**: No external DLL bloat. Works in any C# environment (Mobile, Web, Cloud).
+*   **Replaceability**: Every major component is an interface. Swap BCrypt for Argon2 in seconds without touching core logic.
+*   **Type Safety**: Centralized `AuthResult` and `AuthOptions` objects ensure consistency across the entire pipeline.
+
+---
 
 ## 📄 License
-
-This project is licensed under the MIT License.
+MIT License. Part of the [Zhmdff.Auth](https://github.com/zhmdff/AuthPackage) ecosystem.

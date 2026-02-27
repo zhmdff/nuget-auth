@@ -1,37 +1,48 @@
-# zhmdff.Auth
+# Zhmdff.Auth.Web — The Integration Layer
 
-The primary package for the **zhmdff Authentication** ecosystem. This library bundles Core, Infrastructure, and Web layers into a single, easy-to-use package for ASP.NET Core applications.
+[![NuGet](https://img.shields.io/badge/nuget-Zhmdff.Auth-blue)](https://www.nuget.org/packages/Zhmdff.Auth)
+[![ASP.NET Core](https://img.shields.io/badge/ASP.NET%20Core-8.0-blue)](https://dotnet.microsoft.com/)
+
+`AuthPackage.Web` is the entry point for most developers. It orchestrates all sub-projects and exposes the high-level API needed to wire authentication into an ASP.NET Core application with minimal code.
+
+---
+
+## 🏛 Responsibilities
+
+*   **Dependency Injection**: Fluent builders for registering the entire auth stack.
+*   **Minimal API**: Exposing standard `/auth` endpoints (Login, Register, Logout).
+*   **Authentication/Authorization Middleware**: Wires up JWT bearer validation and RBAC policies.
+*   **Rate Limiting**: Integrated brute-force protection for public endpoints.
+*   **Secure Cookies**: Automatic handling of `HttpOnly` refresh tokens.
+
+---
+
+## 🚀 One-Line Setup
+
+The primary goal of the Web project is to achieve the "One Package, Zero Boilerplate" promise.
+
+```mermaid
+graph TD
+    App[Host Application] -->|AddAuthPackage| DI[DI Container]
+    DI -->|Configures| Auth[AuthService]
+    DI -->|Registers| Endpoints[/auth/*]
+    DI -->|Wires| Middleware[Auth Middleware]
+```
+
+---
 
 ## 📦 Features
 
-- **All-in-One Bundle**: Install one package, get the full auth stack.
-- **Fluent DI Registration**: One-line setup via `AddAuthPackage<TUser>`.
-- **Advanced Minimal API**: Automatically expose `/auth` endpoints without writing controllers.
-- **JWT & Policy Integration**: Automatic configuration of `AdminOnly`, `SuperAdminOnly`, and `AtLeastLevel2` authorization policies.
-- **Secure Cookie Support**: Built-in support for `HttpOnly`, `Secure`, and `SameSite` refresh token cookies.
+### 1. Fluent Builder
+`AddAuthPackage<TUser>` automatically reads from `IConfiguration` while allowing code-based overrides. It detects your database provider and registers the correct EF Core drivers.
 
-## 🚀 Getting Started
+### 2. Auto-Mapped Endpoints
+`MapAuthEndpoints` mounts registrars, logins, and logout logic directly into your app without requiring manual controller creation.
 
-### Installation
+### 3. Smart Rate Limiter
+Bundles a default rate-limiting policy (`AuthPolicy`) that applies fixed-window protection to sensitive routes like `/login` and `/register`.
 
-```bash
-dotnet add package zhmdff.Auth
-```
-
-## 🏗️ Core Components
-
-### 1. AddAuthPackage Extension
-
-Registers all required services from Core and Infrastructure with sensible production-ready defaults.
-
-### 2. MapAuthEndpoints
-
-A powerful extension that injects standard authentication endpoints directly into your application's routing table.
-
-### 3. Predefined Policies
-
-Standardizes your authorization logic across the application using built-in roles and admin levels.
+---
 
 ## 📄 License
-
-This project is licensed under the MIT License.
+MIT License. Part of the [Zhmdff.Auth](https://github.com/zhmdff/AuthPackage) ecosystem.

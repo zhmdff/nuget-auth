@@ -1,42 +1,42 @@
-# AuthPackage.Infrastructure
+# Zhmdff.Auth.Infrastructure — The Engine Room
 
-The implementation layer of the **AuthPackage** ecosystem. This library provides concrete implementations for the interfaces defined in `AuthPackage.Core`, utilizing **Entity Framework Core** for data persistence and **BCrypt** for password security.
+[![NuGet](https://img.shields.io/badge/nuget-Zhmdff.Auth.Infrastructure-blue)](https://www.nuget.org/packages/Zhmdff.Auth)
+[![EF Core](https://img.shields.io/badge/EF%20Core-8.0-green)](https://learn.microsoft.com/en-us/ef/core/)
 
-## 📦 Features
+`AuthPackage.Infrastructure` provides the heavy-duty implementation of the protocols defined in `Core`. It handles data persistence, cryptographic operations, and complex business workflows using **Entity Framework Core** and **System.Security**.
 
-- **Generic DbContext**: `AuthDbContext<TUser>` with pre-configured schema for users, tokens, and audit logs.
-- **Production-Ready AuthService**: Centralized logic for login, registration, and token rotation with built-in **DB Transactions**.
-- **Secure Token Hashing**: Uses **SHA256** deterministic hashing for refresh tokens to ensure both security and database performance.
-- **Default Repositories**: Ready-to-use implementations for `IUserRepository`, `IRefreshTokenRepository`, and `IAuditLogRepository`.
-- **Strategy Implementations**:
-  - `BCryptPasswordHasher`: High-security password hashing.
-  - `TokenGenerator`: JWT creation and SHA256 refresh token management.
-  - `TokenCleanupService`: Background service to purge expired tokens.
+---
 
-## 🚀 Getting Started
+## 🏗 Key Responsibilities
 
-This package is included automatically when you install the **zhmdff.Auth** bundle.
+*   **Persistence**: Generic repositories for all entities with **PostgreSQL** and **MSSQL** support.
+*   **Security Logic**: BCrypt-based password hashing and SHA256-hashed refresh tokens.
+*   **Workflow Orchestration**: Transactional logic for registration, login, and token rotation.
+*   **Background Maintenance**: Automated cleanup of expired sessions and records.
 
-### Installation
+---
 
-```bash
-dotnet add package zhmdff.Auth
-```
+## 🛠 Feature Set
 
-## 🏗️ Key Components
+### 1. Multi-Provider DbContext
+`AuthDbContext<TUser>` is pre-configured with optimized indexes for high-concurrency identity lookups. It handles provider-specific syntax automatically.
 
-### 1. AuthDbContext<TUser>
+### 2. Transactional Auth Services
+The `AuthService` ensures that operations like registration create the user, assign roles, and write audit logs in a single atomic transaction.
 
-A generic base class for your database context. It automatically handles the mapping for `RefreshToken` and `AuditLog` entities.
+### 3. Secure Token Family Logic
+Implements rotation-reuse detection. If an attacker uses a stolen, revoked refresh token, the infrastructure identifies the breach and revokes the **entire family** of tokens.
 
-### 2. Transactional Service Layer
+---
 
-The `AuthService` handles complex operations (like registration or login) by wrapping multiple repository calls into a single database transaction, ensuring data integrity.
+## 🚀 Architectural Stack
 
-### 3. Background Cleanup
+*   **ORM**: Entity Framework Core 8.
+*   **Hashing**: BCrypt.Net-Next (Adaptive cost).
+*   **Tokens**: System.IdentityModel.Tokens.Jwt.
+*   **Database Providers**: Npgsql (Postgres) & Microsoft.Data.SqlClient (MSSQL).
 
-Includes a `TokenCleanupService` (BackgroundService) that automatically cleans up expired refresh tokens from your database on a configurable interval.
+---
 
 ## 📄 License
-
-This project is licensed under the MIT License.
+MIT License. Part of the [Zhmdff.Auth](https://github.com/zhmdff/AuthPackage) ecosystem.
