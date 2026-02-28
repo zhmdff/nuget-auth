@@ -45,7 +45,6 @@ public class PermissionRepository<TUser> : IPermissionRepository where TUser : B
     public async Task<Permission> CreateAsync(Permission permission)
     {
         _context.Permissions.Add(permission);
-        await _context.SaveChangesAsync();
         return permission;
     }
 
@@ -55,7 +54,6 @@ public class PermissionRepository<TUser> : IPermissionRepository where TUser : B
         if (permission != null)
         {
             _context.Permissions.Remove(permission);
-            await _context.SaveChangesAsync();
         }
     }
 }

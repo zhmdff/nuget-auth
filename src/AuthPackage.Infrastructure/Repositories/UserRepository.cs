@@ -1,5 +1,6 @@
 using AuthPackage.Core.Entities;
 using AuthPackage.Core.Interfaces;
+using AuthPackage.Core.Utilities;
 using AuthPackage.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,9 +50,9 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
             return await GetByEmailAsync(normalized);
         }
 
-        if (IsPhoneNumber(identifier))
+        if (IdentifierHelper.IsPhoneNumber(identifier))
         {
-            var normalizedPhone = NormalizePhone(identifier);
+            var normalizedPhone = IdentifierHelper.NormalizePhone(identifier)!;
             return await GetByPhoneNumberAsync(normalizedPhone);
         }
 
@@ -112,20 +113,4 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
         _context.Users.Update(user);
     }
 
-    private static bool IsPhoneNumber(string s)
-    {
-        var stripped = s.Replace("+", "").Replace("-", "").Replace(" ", "");
-        return stripped.Length >= 7 && stripped.All(char.IsDigit);
-    }
-
-    private static string NormalizePhone(string phone)
-    {
-        // Strip non-digit chars except leading +
-        var result = new System.Text.StringBuilder();
-        foreach (var c in phone)
-        {
-            if (c == '+' || char.IsDigit(c)) result.Append(c);
-        }
-        return result.ToString();
-    }
 }

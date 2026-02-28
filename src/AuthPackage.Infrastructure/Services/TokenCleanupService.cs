@@ -1,5 +1,6 @@
 using AuthPackage.Core.Entities;
 using AuthPackage.Core.Interfaces;
+using AuthPackage.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,8 +29,10 @@ public class TokenCleanupService<TUser> : BackgroundService where TUser : BaseAu
             {
                 using var scope = _serviceProvider.CreateScope();
                 var tokenRepository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
-                
+                var dbContext = scope.ServiceProvider.GetRequiredService<AuthDbContext<TUser>>();
+
                 await tokenRepository.DeleteExpiredAsync(DateTime.UtcNow.AddDays(-30));
+                await dbContext.SaveChangesAsync();
                 _logger.LogInformation("Cleanup of expired tokens completed.");
             }
             catch (Exception ex)

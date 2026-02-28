@@ -6,7 +6,8 @@ public class AuthPackageOptions
     public RefreshTokenOptions RefreshToken { get; set; } = new();
     public LockoutOptions Lockout { get; set; } = new();
     public AuditOptions Audit { get; set; } = new();
-    public CookieOptions Cookie { get; set; } = new();
+    public AuthCookieOptions Cookie { get; set; } = new();
+    public PasswordOptions Password { get; set; } = new();
     public RateLimitOptions RateLimit { get; set; } = new();
     public SuperAdminOptions SuperAdmin { get; set; } = new();
     public EmergencyAccessOptions EmergencyAccess { get; set; } = new();
@@ -35,6 +36,11 @@ public class DatabaseOptions
     /// Full EF connection string — set via AUTH_DB_CONNECTION_STRING
     /// </summary>
     public string ConnectionString { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Assembly name for migrations — set via AUTH_DB_MIGRATIONS_ASSEMBLY
+    /// </summary>
+    public string? MigrationsAssembly { get; set; }
 }
 
 public class RateLimitOptions
@@ -78,13 +84,22 @@ public class AuditOptions
     public bool EnableAuditLogging { get; set; } = true;
 }
 
-public class CookieOptions
+public class AuthCookieOptions
 {
     public bool UseCookies { get; set; } = true;
     public string CookieName { get; set; } = "auth_refresh";
     public bool HttpOnly { get; set; } = true;
     public bool Secure { get; set; } = true;
     public string SameSite { get; set; } = "Strict";
+}
+
+public class PasswordOptions
+{
+    public int MinLength { get; set; } = 8;
+    public bool RequireUppercase { get; set; } = true;
+    public bool RequireLowercase { get; set; } = true;
+    public bool RequireDigit { get; set; } = true;
+    public bool RequireSpecialChar { get; set; } = false;
 }
 
 public class SuperAdminOptions

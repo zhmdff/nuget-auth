@@ -5,4 +5,5 @@
   <Project Path="src\AuthPackage.EmergencyAccess\AuthPackage.EmergencyAccess.csproj" />
   <Project Path="src\AuthPackage.AdminAPI\AuthPackage.AdminAPI.csproj" />
   <Project Path="src\AuthPackage.Web\AuthPackage.Web.csproj" />
+  <Project Path="tests\AuthPackage.Tests\AuthPackage.Tests.csproj" />
 </Solution>

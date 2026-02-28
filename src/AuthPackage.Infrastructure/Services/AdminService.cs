@@ -1,3 +1,4 @@
+using AuthPackage.Core.DTOs;
 using AuthPackage.Core.Entities;
 using AuthPackage.Core.Interfaces;
 using AuthPackage.Infrastructure.Data;
@@ -41,24 +42,10 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         var users = await _userRepository.GetAllAsync(page, pageSize, search);
         var total = await _userRepository.CountAsync(search);
 
-        var sanitized = users.Select(u => (object)new
-        {
-            u.Id,
-            u.UserName,
-            u.Email,
-            u.PhoneNumber,
-            u.FullName,
-            u.IsActive,
-            u.IsDeleted,
-            u.CreatedAt,
-            u.LastLoginAt,
-            u.EmailConfirmed,
-            u.PhoneNumberConfirmed,
-            u.TwoFactorEnabled,
-            Roles = u.UserRoles.Select(ur => ur.Role?.Name).Where(n => n != null).ToList()
-        });
+        var dtos = users.Select(u => UserDto.FromUser(u,
+            u.UserRoles.Select(ur => ur.Role?.Name).Where(n => n != null).Cast<string>()));
 
-        return new AdminUserListResult(sanitized, total, page, pageSize);
+        return new AdminUserListResult(dtos, total, page, pageSize);
     }
 
     public async Task<bool> SetUserStatusAsync(Guid userId, bool isActive, Guid performedByUserId)
@@ -72,6 +59,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
 
         var action = isActive ? "UserActivated" : "UserDeactivated";
         await _auditLogger.LogAsync(action, true, "User", userId.ToString(), null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return true;
     }
 
@@ -86,6 +74,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         await _context.SaveChangesAsync();
 
         await _auditLogger.LogAsync("UserSoftDeleted", true, "User", userId.ToString(), null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return true;
     }
 
@@ -100,6 +89,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         await _auditLogger.LogAsync("RoleAssigned", true, "User", userId.ToString(),
             null, performedByUserId, null, null);
         await _eventHandler.OnRoleAssignedAsync(user, role.Name);
+        await _context.SaveChangesAsync();
         return true;
     }
 
@@ -107,6 +97,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
     {
         await _roleRepository.RemoveRoleFromUserAsync(userId, roleId);
         await _auditLogger.LogAsync("RoleRemoved", true, "User", userId.ToString(), null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return true;
     }
 
@@ -130,6 +121,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
 
         await _roleRepository.CreateAsync(role);
         await _auditLogger.LogAsync("RoleCreated", true, "Role", role.Id.ToString(), null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return role;
     }
 
@@ -138,6 +130,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         await _roleRepository.AssignPermissionAsync(roleId, permissionId);
         await _auditLogger.LogAsync("PermissionAssignedToRole", true, "RolePermission",
             $"{roleId}:{permissionId}", null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return true;
     }
 
@@ -146,6 +139,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         await _roleRepository.RemovePermissionAsync(roleId, permissionId);
         await _auditLogger.LogAsync("PermissionRemovedFromRole", true, "RolePermission",
             $"{roleId}:{permissionId}", null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return true;
     }
 
@@ -172,6 +166,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         await _permissionRepository.CreateAsync(permission);
         await _auditLogger.LogAsync("PermissionCreated", true, "Permission",
             permission.Id.ToString(), null, performedByUserId, null, null);
+        await _context.SaveChangesAsync();
         return permission;
     }
 

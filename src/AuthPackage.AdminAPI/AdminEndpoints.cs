@@ -93,7 +93,7 @@ public static class AdminEndpoints
                 return Results.Forbid();
 
             bool ok;
-            if (body.Action == "assign")
+            if (body.Action == RoleAction.Assign)
                 ok = await adminService.AssignRoleToUserAsync(id, body.RoleId, userId.Value);
             else
                 ok = await adminService.RemoveRoleFromUserAsync(id, body.RoleId, userId.Value);
@@ -251,6 +251,6 @@ public static class AdminEndpoints
 
 // ---- Request DTOs ----
 public record StatusRequest(bool IsActive);
-public record UserRolesRequest(Guid RoleId, string Action); // Action: "assign" | "remove"
+public record UserRolesRequest(Guid RoleId, RoleAction Action);
 public record CreateRoleRequest(string Name, string? Description);
 public record CreatePermissionRequest(string Name, string? Description);

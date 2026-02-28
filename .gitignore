@@ -35,3 +35,9 @@ bld/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+
+# Built NuGet packages
+dist/
+
+.env
+.env.local

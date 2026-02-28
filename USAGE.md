@@ -35,6 +35,13 @@ AUTH_DB_CONNECTION_STRING=Host=localhost;Database=AuthDb;Username=postgres;Passw
 AUTH_ENV_SECRET=MySecretIntegrityKey
 AUTH_PROJECT_ID=MY_PROJECT_01
 
+# Password Policy
+AUTH_PASSWORD_MIN_LENGTH=8
+AUTH_PASSWORD_REQUIRE_UPPERCASE=true
+AUTH_PASSWORD_REQUIRE_LOWERCASE=true
+AUTH_PASSWORD_REQUIRE_DIGIT=true
+AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR=false
+
 # Bootstrapping (Admin)
 AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true
 AUTH_SUPERADMIN_USERNAME=admin
@@ -45,6 +52,25 @@ AUTH_SUPERADMIN_EMAIL=admin@example.com
 AUTH_EMERGENCY_ACCESS_ENABLED=true
 AUTH_EMERGENCY_ACCESS_KEY=Emergency-Key-456
 ```
+
+### `appsettings.json` Example
+```json
+{
+  "AUTH_JWT_SECRET": "YourSuperLongSecretKeyAtLeast32Chars!",
+  "AUTH_JWT_ISSUER": "YourIssuer",
+  "AUTH_JWT_AUDIENCE": "YourAudience",
+  "AUTH_JWT_EXP_MINUTES": "60",
+  "AUTH_DB_PROVIDER": "postgres",
+  "AUTH_DB_CONNECTION_STRING": "Host=localhost;Database=AuthDb;Username=postgres;Password=postpass",
+  "AUTH_ENV_SECRET": "MySecretIntegrityKey",
+  "AUTH_PROJECT_ID": "MY_PROJECT_01",
+  "AUTH_PASSWORD_MIN_LENGTH": "10",
+  "AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR": "true"
+}
+```
+
+> [!TIP]
+> Environment variables and `IConfiguration` keys use the same names. ENV variables take priority over values set in code.
 
 ---
 
@@ -61,8 +87,13 @@ public class MyUser : ApplicationUser {
     public string? Department { get; set; }
 }
 
-// Registry
-builder.Services.AddAuthPackage<MyUser>(builder.Configuration);
+// Registry (with optional code-based config)
+builder.Services.AddAuthPackage<MyUser>(builder.Configuration, opt =>
+{
+    // Override password policy in code (optional, ENV takes priority)
+    opt.Password.MinLength = 10;
+    opt.Password.RequireSpecialChar = true;
+});
 
 var app = builder.Build();
 
@@ -137,13 +168,44 @@ POST /admin/roles/{roleId}/permissions/{permissionId}
 PATCH /admin/users/{userId}/roles
 {
   "roleId": "{roleId}",
-  "action": "assign"
+  "action": "Assign"
 }
 ```
 
+> [!NOTE]
+> The `action` field uses a typed enum: `"Assign"` or `"Remove"` (case-insensitive JSON serialization).
+
 ---
 
-## 5. Client Integration (JavaScript/React)
+## 5. Strongly-Typed Auth Responses
+
+All auth endpoints return a strongly-typed `AuthResult` with a `UserDto` object:
+
+```csharp
+// Login response
+{
+  "success": true,
+  "accessToken": "eyJhbG...",
+  "refreshToken": "base64...",
+  "user": {
+    "id": "guid",
+    "userName": "john",
+    "email": "john@example.com",
+    "fullName": "John Doe",
+    "isActive": true,
+    "createdAt": "2026-01-01T00:00:00Z",
+    "roles": ["Admin"]
+  },
+  "roles": ["Admin"],
+  "permissions": ["Users.Read", "Reports.View"]
+}
+```
+
+The `UserDto` type is available at `AuthPackage.Core.DTOs.UserDto` for deserialization.
+
+---
+
+## 6. Client Integration (JavaScript/React)
 
 ### Login Example
 ```javascript
@@ -162,11 +224,63 @@ const login = async (identifier, password) => {
 };
 ```
 
+### Role Assignment Example
+```javascript
+const assignRole = async (userId, roleId) => {
+  await fetch(`/admin/users/${userId}/roles`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ roleId, action: 'Assign' }) // "Assign" or "Remove"
+  });
+};
+```
+
 ---
 
-## 6. Common Issues & Troubleshooting
+## 7. Password Validation
+
+Passwords are validated on both registration and password change. The default rules are:
+
+| Rule | Default | ENV Variable |
+| :--- | :--- | :--- |
+| Minimum Length | 8 | `AUTH_PASSWORD_MIN_LENGTH` |
+| Require Uppercase | Yes | `AUTH_PASSWORD_REQUIRE_UPPERCASE` |
+| Require Lowercase | Yes | `AUTH_PASSWORD_REQUIRE_LOWERCASE` |
+| Require Digit | Yes | `AUTH_PASSWORD_REQUIRE_DIGIT` |
+| Require Special Char | No | `AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR` |
+
+If validation fails, the API returns a descriptive error message:
+```json
+{
+  "success": false,
+  "errorMessage": "Password must be at least 8 characters."
+}
+```
+
+---
+
+## 8. Running Tests
+
+```bash
+dotnet test
+```
+
+The test suite covers:
+- `PasswordValidator` — all strength rules and edge cases
+- `DefaultLockoutPolicy` — attempt counting, threshold locking, reset
+- `BCryptPasswordHasher` — hash generation, verification, salt uniqueness
+- `IdentifierHelper` — phone number detection, normalization
+
+---
+
+## 9. Common Issues & Troubleshooting
 
 *   **Migration Errors**: Ensure your DB User has `CREATE` permissions.
 *   **JWT Invalid**: Check if `AUTH_JWT_ISSUER` and `AUTH_JWT_AUDIENCE` match between server and client.
 *   **Rate Limited**: If you see `429 Too Many Requests`, ease up on the `login` or `register` calls.
 *   **Env Missing**: Check console logs; the library prints exactly which ENV variable is missing on startup.
+*   **Password Rejected**: Check password policy settings. Default requires 8+ chars with uppercase, lowercase, and digit.
+*   **MSSQL Filtered Index Issues**: Ensure you are on v2.0.0+ which uses provider-aware index quoting.

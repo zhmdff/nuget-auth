@@ -26,12 +26,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- All sub-projects bundled with PrivateAssets="All" -->
-    <ProjectReference Include="..\AuthPackage.Core\AuthPackage.Core.csproj" PrivateAssets="All" />
-    <ProjectReference Include="..\AuthPackage.Infrastructure\AuthPackage.Infrastructure.csproj" PrivateAssets="All" />
-    <ProjectReference Include="..\AuthPackage.Seeder\AuthPackage.Seeder.csproj" PrivateAssets="All" />
-    <ProjectReference Include="..\AuthPackage.EmergencyAccess\AuthPackage.EmergencyAccess.csproj" PrivateAssets="All" />
-    <ProjectReference Include="..\AuthPackage.AdminAPI\AuthPackage.AdminAPI.csproj" PrivateAssets="All" />
+    <!-- All sub-projects bundled -->
+    <ProjectReference Include="..\AuthPackage.Core\AuthPackage.Core.csproj" />
+    <ProjectReference Include="..\AuthPackage.Infrastructure\AuthPackage.Infrastructure.csproj" />
+    <ProjectReference Include="..\AuthPackage.Seeder\AuthPackage.Seeder.csproj" />
+    <ProjectReference Include="..\AuthPackage.EmergencyAccess\AuthPackage.EmergencyAccess.csproj" />
+    <ProjectReference Include="..\AuthPackage.AdminAPI\AuthPackage.AdminAPI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,8 @@
+using AuthPackage.Core.DTOs;
 using AuthPackage.Core.Entities;
 using AuthPackage.Core.Interfaces;
 using AuthPackage.Core.Options;
+using AuthPackage.Core.Utilities;
 using AuthPackage.Infrastructure.Data;
 using Microsoft.Extensions.Options;
 
@@ -64,10 +66,19 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         {
             if (request.Identifier.Contains('@'))
                 email = request.Identifier;
-            else if (IsPhoneNumber(request.Identifier))
+            else if (IdentifierHelper.IsPhoneNumber(request.Identifier))
                 phone = request.Identifier;
             else
                 userName = request.Identifier;
+        }
+
+        // Validate password strength
+        var passwordError = PasswordValidator.Validate(request.Password, _options.Password);
+        if (passwordError != null)
+        {
+            await _auditLogger.LogAsync("UserRegistration", false, "User",
+                null, passwordError, null, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = passwordError };
         }
 
         // Check for existing user
@@ -87,7 +98,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             UserName = userName,
             NormalizedUserName = userName?.Trim().ToUpperInvariant(),
             PhoneNumber = phone,
-            NormalizedPhoneNumber = phone != null ? NormalizePhone(phone) : null,
+            NormalizedPhoneNumber = phone != null ? IdentifierHelper.NormalizePhone(phone) : null,
             PasswordHash = _passwordHasher.HashPassword(request.Password),
             FullName = request.FullName,
             IsActive = true,
@@ -312,6 +323,15 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
         }
 
+        // Validate new password strength
+        var passwordError = PasswordValidator.Validate(newPassword, _options.Password);
+        if (passwordError != null)
+        {
+            await _auditLogger.LogAsync("PasswordChange", false, "User",
+                userId.ToString(), passwordError, userId, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = passwordError };
+        }
+
         user.PasswordHash = _passwordHasher.HashPassword(newPassword);
         await _userRepository.UpdateAsync(user);
         await _context.SaveChangesAsync();
@@ -377,37 +397,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
     }
 
-    private static object SanitizeUser(TUser user)
+    private static UserDto SanitizeUser(BaseAuthUser user)
     {
-        return new
-        {
-            user.Id,
-            user.UserName,
-            user.Email,
-            user.PhoneNumber,
-            user.FullName,
-            user.IsActive,
-            user.CreatedAt,
-            user.LastLoginAt,
-            user.EmailConfirmed,
-            user.PhoneNumberConfirmed,
-            user.TwoFactorEnabled
-        };
-    }
-
-    private static bool IsPhoneNumber(string s)
-    {
-        var stripped = s.Replace("+", "").Replace("-", "").Replace(" ", "");
-        return stripped.Length >= 7 && stripped.All(char.IsDigit);
-    }
-
-    private static string NormalizePhone(string phone)
-    {
-        var result = new System.Text.StringBuilder();
-        foreach (var c in phone)
-        {
-            if (c == '+' || char.IsDigit(c)) result.Append(c);
-        }
-        return result.ToString();
+        return UserDto.FromUser(user);
     }
 }

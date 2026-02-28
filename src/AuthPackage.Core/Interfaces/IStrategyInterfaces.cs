@@ -1,5 +1,7 @@
+using AuthPackage.Core.DTOs;
 using AuthPackage.Core.Entities;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 
 namespace AuthPackage.Core.Interfaces;
 
@@ -82,5 +84,12 @@ public interface IAdminService
     Task<AuditLogQueryResult> GetAuditLogsAsync(AuditLogQuery query);
 }
 
-public record AdminUserListResult(IEnumerable<object> Users, int Total, int Page, int PageSize);
+public record AdminUserListResult(IEnumerable<UserDto> Users, int Total, int Page, int PageSize);
 public record AuditLogQueryResult(IEnumerable<AuditLog> Logs, int Total, int Page, int PageSize);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RoleAction
+{
+    Assign,
+    Remove
+}

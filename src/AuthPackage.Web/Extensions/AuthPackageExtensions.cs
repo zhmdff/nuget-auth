@@ -52,11 +52,24 @@ public static class AuthPackageExtensions
         {
             var provider = rawOptions.Database.Provider.Trim().ToLowerInvariant();
             var connStr = rawOptions.Database.ConnectionString;
+            var migrationsAssembly = rawOptions.Database.MigrationsAssembly;
 
             if (provider == "postgres")
-                db.UseNpgsql(connStr);
+            {
+                db.UseNpgsql(connStr, b =>
+                {
+                    if (!string.IsNullOrEmpty(migrationsAssembly))
+                        b.MigrationsAssembly(migrationsAssembly);
+                });
+            }
             else
-                db.UseSqlServer(connStr);
+            {
+                db.UseSqlServer(connStr, b =>
+                {
+                    if (!string.IsNullOrEmpty(migrationsAssembly))
+                        b.MigrationsAssembly(migrationsAssembly);
+                });
+            }
         });
 
         // Repositories
@@ -197,9 +210,9 @@ public static class AuthPackageExtensions
             var result = await authService.RegisterAsync(request, meta);
 
             if (result.Success)
-                return Results.Ok(new { result.User });
+                return Results.Ok(result);
 
-            return Results.BadRequest(new { error = result.ErrorMessage });
+            return Results.BadRequest(result);
         });
 
         // POST /auth/login
@@ -213,19 +226,12 @@ public static class AuthPackageExtensions
             var result = await authService.LoginAsync(request, meta);
 
             if (!result.Success)
-                return Results.BadRequest(new { error = result.ErrorMessage });
+                return Results.BadRequest(result);
 
             if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
                 AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
 
-            return Results.Ok(new
-            {
-                result.AccessToken,
-                result.RefreshToken,
-                result.User,
-                result.Roles,
-                result.Permissions
-            });
+            return Results.Ok(result);
         });
 
         // POST /auth/refresh
@@ -256,19 +262,12 @@ public static class AuthPackageExtensions
             var result = await authService.RefreshTokenAsync(refreshToken, meta);
 
             if (!result.Success)
-                return Results.BadRequest(new { error = result.ErrorMessage });
+                return Results.BadRequest(result);
 
             if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
                 AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
 
-            return Results.Ok(new
-            {
-                result.AccessToken,
-                result.RefreshToken,
-                result.User,
-                result.Roles,
-                result.Permissions
-            });
+            return Results.Ok(result);
         });
 
         // POST /auth/logout
@@ -291,8 +290,12 @@ public static class AuthPackageExtensions
             return Results.Ok();
         });
 
+        // Authenticated auth endpoints (separate group to avoid AllowAnonymous override)
+        var authGroup = endpoints.MapGroup("/auth")
+            .RequireAuthorization();
+
         // POST /auth/change-password  (requires auth)
-        endpoints.MapPost("/auth/change-password", async (
+        authGroup.MapPost("/change-password", async (
             ChangePasswordRequest request,
             IAuthService<TUser> authService,
             HttpContext context) =>
@@ -305,7 +308,7 @@ public static class AuthPackageExtensions
             var result = await authService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword, meta);
 
             return result.Success ? Results.Ok() : Results.BadRequest(new { error = result.ErrorMessage });
-        }).RequireAuthorization();
+        });
 
         return endpoints;
     }
@@ -368,6 +371,9 @@ public static class AuthPackageExtensions
         var dbConnStr = config["AUTH_DB_CONNECTION_STRING"] ?? Environment.GetEnvironmentVariable("AUTH_DB_CONNECTION_STRING");
         if (!string.IsNullOrEmpty(dbConnStr)) opt.Database.ConnectionString = dbConnStr;
 
+        var dbMigAsm = config["AUTH_DB_MIGRATIONS_ASSEMBLY"] ?? Environment.GetEnvironmentVariable("AUTH_DB_MIGRATIONS_ASSEMBLY");
+        if (!string.IsNullOrEmpty(dbMigAsm)) opt.Database.MigrationsAssembly = dbMigAsm;
+
         // SuperAdmin
         var saUser = config["AUTH_SUPERADMIN_USERNAME"] ?? Environment.GetEnvironmentVariable("AUTH_SUPERADMIN_USERNAME");
         if (!string.IsNullOrEmpty(saUser)) opt.SuperAdmin.Username = saUser;
@@ -398,6 +404,23 @@ public static class AuthPackageExtensions
 
         var emergKey = config["AUTH_EMERGENCY_ACCESS_KEY"] ?? Environment.GetEnvironmentVariable("AUTH_EMERGENCY_ACCESS_KEY");
         if (!string.IsNullOrEmpty(emergKey)) opt.EmergencyAccess.Key = emergKey;
+
+        // Password Policy
+        if (int.TryParse(
+            config["AUTH_PASSWORD_MIN_LENGTH"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_MIN_LENGTH"),
+            out var minLen)) opt.Password.MinLength = minLen;
+
+        var reqUpper = config["AUTH_PASSWORD_REQUIRE_UPPERCASE"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_UPPERCASE");
+        if (bool.TryParse(reqUpper, out var upper)) opt.Password.RequireUppercase = upper;
+
+        var reqLower = config["AUTH_PASSWORD_REQUIRE_LOWERCASE"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_LOWERCASE");
+        if (bool.TryParse(reqLower, out var lower)) opt.Password.RequireLowercase = lower;
+
+        var reqDigit = config["AUTH_PASSWORD_REQUIRE_DIGIT"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_DIGIT");
+        if (bool.TryParse(reqDigit, out var digit)) opt.Password.RequireDigit = digit;
+
+        var reqSpecial = config["AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR");
+        if (bool.TryParse(reqSpecial, out var special)) opt.Password.RequireSpecialChar = special;
     }
 }
 

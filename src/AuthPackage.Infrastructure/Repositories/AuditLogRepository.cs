@@ -17,7 +17,6 @@ public class AuditLogRepository<TUser> : IAuditLogRepository where TUser : BaseA
     public async Task CreateAsync(AuditLog log)
     {
         _context.AuditLogs.Add(log);
-        await _context.SaveChangesAsync();
     }
 
     public async Task<IEnumerable<AuditLog>> GetByUserIdAsync(Guid userId)

@@ -1,3 +1,4 @@
+using AuthPackage.Core.DTOs;
 using AuthPackage.Core.Entities;
 
 namespace AuthPackage.Core.Interfaces;
@@ -29,7 +30,7 @@ public class AuthResult
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
     public string? ErrorMessage { get; set; }
-    public object? User { get; set; }
+    public UserDto? User { get; set; }
     public IEnumerable<string>? Roles { get; set; }
     public IEnumerable<string>? Permissions { get; set; }
 }

@@ -56,14 +56,12 @@ public class RoleRepository<TUser> : IRoleRepository where TUser : BaseAuthUser
     public async Task<Role> CreateAsync(Role role)
     {
         _context.Roles.Add(role);
-        await _context.SaveChangesAsync();
         return role;
     }
 
     public async Task UpdateAsync(Role role)
     {
         _context.Roles.Update(role);
-        await _context.SaveChangesAsync();
     }
 
     public async Task AssignPermissionAsync(Guid roleId, Guid permissionId)
@@ -74,7 +72,6 @@ public class RoleRepository<TUser> : IRoleRepository where TUser : BaseAuthUser
         if (!exists)
         {
             _context.RolePermissions.Add(new RolePermission { RoleId = roleId, PermissionId = permissionId });
-            await _context.SaveChangesAsync();
         }
     }
 
@@ -86,7 +83,6 @@ public class RoleRepository<TUser> : IRoleRepository where TUser : BaseAuthUser
         if (rp != null)
         {
             _context.RolePermissions.Remove(rp);
-            await _context.SaveChangesAsync();
         }
     }
 
@@ -104,7 +100,6 @@ public class RoleRepository<TUser> : IRoleRepository where TUser : BaseAuthUser
                 AssignedAt = DateTime.UtcNow,
                 AssignedByUserId = assignedByUserId
             });
-            await _context.SaveChangesAsync();
         }
     }
 
@@ -116,7 +111,6 @@ public class RoleRepository<TUser> : IRoleRepository where TUser : BaseAuthUser
         if (ur != null)
         {
             _context.UserRoles.Remove(ur);
-            await _context.SaveChangesAsync();
         }
     }
 }

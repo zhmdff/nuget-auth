@@ -4,6 +4,7 @@
 [![.NET](https://img.shields.io/badge/.NET-8.0-purple)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Version](https://img.shields.io/badge/version-2.0.0-orange)](https://github.com/zhmdff/AuthPackage)
+[![CI](https://github.com/zhmdff/AuthPackage/actions/workflows/ci.yml/badge.svg)](https://github.com/zhmdff/AuthPackage/actions/workflows/ci.yml)
 
 Zhmdff.Auth is a production-ready, modular authentication library that eliminates at least 40 hours of repetitive identity infrastructure coding. It provides a complete identity system with Dynamic RBAC, Audit Logging, and Enterprise-grade security out of the box.
 
@@ -29,11 +30,12 @@ graph TD
 *   **Multi-Identifier Login**: Authenticate via **Email**, **Username**, or **Phone Number** seamlessly.
 *   **Dynamic RBAC**: Create roles and permissions on-the-fly via Admin API.
 *   **JWT Hardening**: Access tokens + rotating Refresh Tokens with family-level revocation.
-*   **Database Agnostic**: Switch between **PostgreSQL** and **SQL Server** via environment variables.
+*   **Database Agnostic**: Switch between **PostgreSQL** and **SQL Server** via environment variables. Provider-aware filtered indexes ensure compatibility with both databases.
 *   **SuperAdmin Seeder**: Bootstrap your system using environment variables on first run.
 *   **Emergency Access**: "Break-glass" system for 5-minute SuperAdmin access via secure headers.
 *   **Audit Trail**: Immutable logs of every action, registration to permission changes.
-*   **Security Built-in**: Account lockout, soft-delete, BCrypt hashing, and rate-limiting.
+*   **Security Built-in**: Account lockout, soft-delete, BCrypt hashing, password strength validation, and rate-limiting.
+*   **Strongly-Typed Responses**: All auth responses use `UserDto` for type safety — no anonymous objects or `object` casting needed.
 
 ---
 
@@ -60,6 +62,21 @@ The package utilizes a **fail-fast** startup validator. Ensure these are set in 
 | `AUTH_DB_PROVIDER` | Mandatory | `postgres` or `mssql`. |
 | `AUTH_DB_CONNECTION_STRING`| Mandatory | Full EF Core connection string. |
 | `AUTH_ENV_SECRET` | Mandatory | Secret to verify environment integrity. |
+
+### Optional Configuration
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `AUTH_JWT_EXP_MINUTES` | `60` | Access token expiry in minutes. |
+| `AUTH_REFRESH_TOKEN_EXP_DAYS` | `7` | Refresh token expiry in days. |
+| `AUTH_PROJECT_ID` | — | Unique project identifier for multi-project JWT isolation. |
+| `AUTH_PASSWORD_MIN_LENGTH` | `8` | Minimum password length. |
+| `AUTH_PASSWORD_REQUIRE_UPPERCASE` | `true` | Require at least one uppercase letter. |
+| `AUTH_PASSWORD_REQUIRE_LOWERCASE` | `true` | Require at least one lowercase letter. |
+| `AUTH_PASSWORD_REQUIRE_DIGIT` | `true` | Require at least one digit. |
+| `AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR` | `false` | Require at least one special character. |
+| `AUTH_EMERGENCY_ACCESS_ENABLED` | `false` | Enable break-glass access system. |
+| `AUTH_EMERGENCY_ACCESS_KEY` | — | Secret key for emergency access (required if enabled). |
 
 ---
 
@@ -96,11 +113,11 @@ app.Run();
 ### 🔐 Auth Endpoints (`/auth`)
 *Anonymous access, rate-limited.*
 
-*   `POST /register`: Payload: `{ identifier, password, fullName }`.
+*   `POST /register`: Payload: `{ identifier, password, fullName }`. Validates password strength.
 *   `POST /login`: Primary login. Supports multi-identifier lookup.
 *   `POST /refresh`: Uses cookie or body `{ refreshToken }`.
 *   `POST /logout`: Revokes entire refresh token family.
-*   `POST /change-password`: Updates password (Auth Required).
+*   `POST /change-password`: Updates password (Auth Required). Validates new password strength.
 
 ### 🛡 Admin Endpoints (`/admin`)
 *Requires Authentication + Specific Permissions. SuperAdmin bypasses all.*
@@ -113,6 +130,25 @@ app.Run();
 | Roles | Assign to User | `Roles.Assign` |
 | Roles | Create | `Roles.Create` |
 | Audit | Query | `Audit.View` |
+
+---
+
+## 🔒 Password Strength Validation
+
+Passwords are validated on registration and password change using configurable rules:
+
+```csharp
+builder.Services.AddAuthPackage<ApplicationUser>(builder.Configuration, opt =>
+{
+    opt.Password.MinLength = 10;
+    opt.Password.RequireUppercase = true;
+    opt.Password.RequireLowercase = true;
+    opt.Password.RequireDigit = true;
+    opt.Password.RequireSpecialChar = true;
+});
+```
+
+Or via environment variables (see Optional Configuration above).
 
 ---
 
@@ -134,9 +170,23 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 builder.Services.AddScoped<IAuditLogger, CustomCloudWatchLogger>();
 // Add Custom JWT Claims
 builder.Services.AddScoped<IUserClaimsEnricher, MyProjectClaimsEnricher>();
+// Use Argon2 instead of BCrypt
+builder.Services.AddScoped<IPasswordHasher, Argon2PasswordHasher>();
 
 builder.Services.AddAuthPackage<ApplicationUser>(builder.Configuration);
 ```
+
+### Replaceable Interfaces
+
+| Interface | Default | Purpose |
+| :--- | :--- | :--- |
+| `IPasswordHasher` | BCrypt | Password hashing algorithm |
+| `IAuditLogger` | DB-backed | Audit event persistence |
+| `IAuthEventHandler` | Console logging | Event hooks (login, lockout, etc.) |
+| `ILockoutPolicy` | 5 attempts / 15 min | Account lockout behavior |
+| `IPermissionResolver` | Role-based DB lookup | Permission evaluation |
+| `IUserClaimsEnricher` | No-op | Custom JWT claims |
+| `ITokenGenerator` | JWT + SHA256 refresh | Token generation |
 
 ---
 
@@ -145,7 +195,61 @@ builder.Services.AddAuthPackage<ApplicationUser>(builder.Configuration);
 *   **Token Families**: If a refresh token is stolen and reused, the entire "family" is revoked immediately.
 *   **Account Lockout**: 5 failed attempts = 15 minute lockout (Configurable).
 *   **Soft Delete**: Users are marked `IsDeleted`, preserving relations and audit integrity.
-*   **Hashing**: BCrypt.Net-Next (industry standard).
+*   **Hashing**: BCrypt.Net-Next (industry standard, replaceable).
+*   **Password Strength**: Configurable minimum length, uppercase, lowercase, digit, and special character requirements.
+*   **Consistent Unit of Work**: All database operations and audit logs are persisted atomically within transactions.
+
+---
+
+## 🧩 Strongly-Typed Responses
+
+All auth responses return a `UserDto` with typed properties:
+
+```csharp
+public class UserDto
+{
+    public Guid Id { get; set; }
+    public string? UserName { get; set; }
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+    public string? FullName { get; set; }
+    public bool IsActive { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? LastLoginAt { get; set; }
+    public bool EmailConfirmed { get; set; }
+    public bool PhoneNumberConfirmed { get; set; }
+    public bool TwoFactorEnabled { get; set; }
+    public List<string>? Roles { get; set; }
+}
+```
+
+No more anonymous objects or `object` casting required.
+
+---
+
+## 🧪 Testing
+
+The package includes a test suite covering critical components:
+
+```bash
+dotnet test
+```
+
+Test coverage includes:
+- Password validation (strength rules, edge cases)
+- Lockout policy (attempt counting, threshold locking, reset)
+- Password hashing (BCrypt generation, verification, salt uniqueness)
+- Identifier detection (phone number, email, username parsing)
+
+---
+
+## 🔄 CI/CD
+
+GitHub Actions workflow is included (`.github/workflows/ci.yml`):
+- Builds on every push/PR to `main` and `develop`
+- Runs all tests automatically
+- Packs NuGet package on `main` branch pushes
 
 ---
 

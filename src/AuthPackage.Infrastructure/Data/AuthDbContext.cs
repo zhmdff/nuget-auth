@@ -25,13 +25,26 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
     {
         base.OnModelCreating(modelBuilder);
 
-        // User indexes — provider-agnostic filtered indexes
+        // User indexes — provider-aware filtered indexes
+        var isNpgsql = Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true;
+
         modelBuilder.Entity<TUser>(entity =>
         {
             entity.HasKey(u => u.Id);
-            entity.HasIndex(u => u.NormalizedEmail).IsUnique().HasFilter(null);
-            entity.HasIndex(u => u.NormalizedUserName).IsUnique().HasFilter(null);
-            entity.HasIndex(u => u.NormalizedPhoneNumber).IsUnique().HasFilter(null);
+
+            // PostgreSQL: NULLs are distinct in unique indexes by default (no filter needed)
+            // SQL Server: needs IS NOT NULL filter to allow multiple nulls
+            var emailIdx = entity.HasIndex(u => u.NormalizedEmail).IsUnique();
+            var usernameIdx = entity.HasIndex(u => u.NormalizedUserName).IsUnique();
+            var phoneIdx = entity.HasIndex(u => u.NormalizedPhoneNumber).IsUnique();
+
+            if (!isNpgsql)
+            {
+                emailIdx.HasFilter("[NormalizedEmail] IS NOT NULL");
+                usernameIdx.HasFilter("[NormalizedUserName] IS NOT NULL");
+                phoneIdx.HasFilter("[NormalizedPhoneNumber] IS NOT NULL");
+            }
+
             entity.HasIndex(u => u.IsDeleted);
             entity.HasIndex(u => u.IsActive);
 
