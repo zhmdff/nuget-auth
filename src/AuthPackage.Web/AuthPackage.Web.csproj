@@ -1,11 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>2.0.3</Version>
+    <Version>2.0.5</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -17,17 +17,15 @@
     </Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IsPackable>true</IsPackable>
+    <OutputType>Library</OutputType>
     <PackageTags>auth;authentication;jwt;aspnetcore;rbac;identity</PackageTags>
     <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
     <PackageOutputPath>..\..\dist</PackageOutputPath>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
 
     <!-- Bundle all sub-projects into one NuGet package -->
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
-
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
 
   <ItemGroup>
     <!-- All sub-projects bundled as private assets -->
