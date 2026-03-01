@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <Version>2.0.2</Version>
     <Description>Core models and interfaces for AuthPackage</Description>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

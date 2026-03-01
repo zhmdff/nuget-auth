@@ -20,6 +20,7 @@
     <OutputType>Library</OutputType>
     <PackageTags>auth;authentication;jwt;aspnetcore;rbac;identity</PackageTags>
     <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
+    <PackageOutputPath>..\..\dist</PackageOutputPath>
 
     <!-- Bundle all sub-projects into one NuGet package -->
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
