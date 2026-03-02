@@ -20,6 +20,8 @@ public class UserDto
     public bool EmailConfirmed { get; set; }
     public bool PhoneNumberConfirmed { get; set; }
     public bool TwoFactorEnabled { get; set; }
+    public string? SocialProvider { get; set; }
+    public string? SocialProviderId { get; set; }
     public List<string>? Roles { get; set; }
 
     /// <summary>
@@ -43,6 +45,8 @@ public class UserDto
             EmailConfirmed = user.EmailConfirmed,
             PhoneNumberConfirmed = user.PhoneNumberConfirmed,
             TwoFactorEnabled = user.TwoFactorEnabled,
+            SocialProvider = user.SocialProvider,
+            SocialProviderId = user.SocialProviderId,
             Roles = roles?.ToList()
         };
     }
