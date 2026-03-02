@@ -104,6 +104,11 @@ public static class AuthPackageExtensions
 
         // Authentication
         var authBuilder = services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddCookie("External", opt => 
+            {
+                opt.Cookie.Name = "auth_social_temp";
+                opt.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+            })
             .AddJwtBearer(opt =>
             {
                 opt.TokenValidationParameters = new TokenValidationParameters
@@ -136,6 +141,8 @@ public static class AuthPackageExtensions
             {
                 opt.ClientId = rawOptions.Google.ClientId;
                 opt.ClientSecret = rawOptions.Google.ClientSecret;
+                opt.SignInScheme = "External";
+                opt.CallbackPath = "/auth/google-callback";
             });
         }
 
@@ -342,7 +349,7 @@ public static class AuthPackageExtensions
                 IOptions<AuthPackageOptions> opt,
                 string? returnUrl) =>
             {
-                var result = await context.AuthenticateAsync("Google");
+                var result = await context.AuthenticateAsync("External");
                 if (!result.Succeeded)
                     return Results.BadRequest(new { error = "Google authentication failed" });
 
@@ -352,6 +359,9 @@ public static class AuthPackageExtensions
 
                 if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub))
                     return Results.BadRequest(new { error = "Missing required claims from Google" });
+
+                // Clear temp cookie
+                await context.SignOutAsync("External");
 
                 var meta = GetMetadata(context);
                 var authResult = await authService.SocialLoginAsync("Google", sub, email, name, meta);
