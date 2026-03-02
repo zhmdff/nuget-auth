@@ -14,6 +14,7 @@ public interface IUserRepository<TUser> where TUser : BaseAuthUser
     Task<TUser> CreateAsync(TUser user);
     Task UpdateAsync(TUser user);
     Task<bool> AnyWithRoleAsync(string roleName);
+    Task<TUser?> GetBySocialProviderAsync(string provider, string providerUserId);
 }
 
 public interface IRefreshTokenRepository

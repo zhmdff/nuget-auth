@@ -45,6 +45,12 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
                 phoneIdx.HasFilter("[NormalizedPhoneNumber] IS NOT NULL");
             }
 
+            var socialIdx = entity.HasIndex(u => new { u.SocialProvider, u.SocialProviderId }).IsUnique();
+            if (!isNpgsql)
+            {
+                socialIdx.HasFilter("[SocialProvider] IS NOT NULL AND [SocialProviderId] IS NOT NULL");
+            }
+
             entity.HasIndex(u => u.IsDeleted);
             entity.HasIndex(u => u.IsActive);
 

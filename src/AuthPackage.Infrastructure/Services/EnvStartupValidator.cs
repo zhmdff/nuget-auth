@@ -52,6 +52,16 @@ public class EnvStartupValidator
         if (_options.EmergencyAccess.Enabled && string.IsNullOrWhiteSpace(_options.EmergencyAccess.Key))
             errors.Add("AUTH_EMERGENCY_ACCESS_ENABLED=true but AUTH_EMERGENCY_ACCESS_KEY is not set.");
 
+        // Google Authentication
+        if (_options.Google.Enabled)
+        {
+            if (string.IsNullOrWhiteSpace(_options.Google.ClientId))
+                errors.Add("AUTH_GOOGLE_ENABLED=true but AUTH_GOOGLE_CLIENT_ID is not set.");
+
+            if (string.IsNullOrWhiteSpace(_options.Google.ClientSecret))
+                errors.Add("AUTH_GOOGLE_ENABLED=true but AUTH_GOOGLE_CLIENT_SECRET is not set.");
+        }
+
         if (errors.Any())
         {
             var message = string.Join(Environment.NewLine, errors.Select(e => $"  - {e}"));

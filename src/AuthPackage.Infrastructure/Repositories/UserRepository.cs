@@ -113,4 +113,9 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
         _context.Users.Update(user);
     }
 
+    public virtual async Task<TUser?> GetBySocialProviderAsync(string provider, string providerUserId)
+    {
+        return await _context.Users
+            .FirstOrDefaultAsync(u => u.SocialProvider == provider && u.SocialProviderId == providerUserId);
+    }
 }

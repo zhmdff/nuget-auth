@@ -284,3 +284,30 @@ The test suite covers:
 *   **Env Missing**: Check console logs; the library prints exactly which ENV variable is missing on startup.
 *   **Password Rejected**: Check password policy settings. Default requires 8+ chars with uppercase, lowercase, and digit.
 *   **MSSQL Filtered Index Issues**: Ensure you are on v2.0.0+ which uses provider-aware index quoting.
+
+---
+
+## 10. Google OAuth Integration (v2.0.5+)
+
+To enable Google login, follow these steps:
+
+1.  **Configure Environment Variables**:
+    ```env
+    AUTH_GOOGLE_ENABLED=true
+    AUTH_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+    AUTH_GOOGLE_CLIENT_SECRET=your-client-secret
+    ```
+
+2.  **Usage**:
+    The package automatically maps these endpoints when enabled:
+    *   `GET /auth/google?returnUrl=/dashboard` - Initiates the Google login flow.
+    *   `GET /auth/google-callback` - Handles the callback from Google.
+
+    If successful, the backend will:
+    *   Find or create a user by Google Email/Sub.
+    *   Link to an existing account if the email matches.
+    *   Return a standard `AuthResult` (identical to password login).
+    *   Redirect to `returnUrl` if provided.
+
+    > [!TIP]
+    > You must register `https://your-api.com/auth/google-callback` as a valid **Redirect URI** in your Google Cloud Console.

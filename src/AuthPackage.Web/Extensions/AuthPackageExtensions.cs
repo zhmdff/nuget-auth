@@ -19,6 +19,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Threading.RateLimiting;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
 
 namespace AuthPackage.Web.Extensions;
 
@@ -100,8 +102,8 @@ public static class AuthPackageExtensions
         if (rawOptions.SuperAdmin.CreateIfNotExists)
             services.AddHostedService<SuperAdminSeeder<TUser>>();
 
-        // JWT Authentication
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        // Authentication
+        var authBuilder = services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(opt =>
             {
                 opt.TokenValidationParameters = new TokenValidationParameters
@@ -127,6 +129,15 @@ public static class AuthPackageExtensions
                     }
                 };
             });
+
+        if (rawOptions.Google.Enabled)
+        {
+            authBuilder.AddGoogle(opt =>
+            {
+                opt.ClientId = rawOptions.Google.ClientId;
+                opt.ClientSecret = rawOptions.Google.ClientSecret;
+            });
+        }
 
         // Authorization policies
         services.AddAuthorization(opt =>
@@ -311,6 +322,53 @@ public static class AuthPackageExtensions
             return result.Success ? Results.Ok() : Results.BadRequest(new { error = result.ErrorMessage });
         });
 
+        // Google Authentication endpoints
+        if (options.Google.Enabled)
+        {
+            // GET /auth/google
+            group.MapGet("/google", (string? returnUrl) =>
+            {
+                var props = new AuthenticationProperties
+                {
+                    RedirectUri = "/auth/google-callback" + (!string.IsNullOrEmpty(returnUrl) ? "?returnUrl=" + returnUrl : "")
+                };
+                return Results.Challenge(props, new[] { "Google" });
+            });
+
+            // GET /auth/google-callback
+            group.MapGet("/google-callback", async (
+                HttpContext context,
+                IAuthService<TUser> authService,
+                IOptions<AuthPackageOptions> opt,
+                string? returnUrl) =>
+            {
+                var result = await context.AuthenticateAsync("Google");
+                if (!result.Succeeded)
+                    return Results.BadRequest(new { error = "Google authentication failed" });
+
+                var email = result.Principal.FindFirstValue(ClaimTypes.Email);
+                var sub = result.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
+                var name = result.Principal.FindFirstValue(ClaimTypes.Name);
+
+                if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub))
+                    return Results.BadRequest(new { error = "Missing required claims from Google" });
+
+                var meta = GetMetadata(context);
+                var authResult = await authService.SocialLoginAsync("Google", sub, email, name, meta);
+
+                if (!authResult.Success)
+                    return Results.BadRequest(authResult);
+
+                if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                    AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+
+                if (!string.IsNullOrEmpty(returnUrl))
+                    return Results.Redirect(returnUrl);
+
+                return Results.Ok(authResult);
+            });
+        }
+
         return endpoints;
     }
 
@@ -422,6 +480,16 @@ public static class AuthPackageExtensions
 
         var reqSpecial = config["AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR");
         if (bool.TryParse(reqSpecial, out var special)) opt.Password.RequireSpecialChar = special;
+
+        // Google OAuth
+        var googleEnabled = config["AUTH_GOOGLE_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_ENABLED");
+        if (bool.TryParse(googleEnabled, out var gEnabled)) opt.Google.Enabled = gEnabled;
+
+        var gClientId = config["AUTH_GOOGLE_CLIENT_ID"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_CLIENT_ID");
+        if (!string.IsNullOrEmpty(gClientId)) opt.Google.ClientId = gClientId;
+
+        var gClientSecret = config["AUTH_GOOGLE_CLIENT_SECRET"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(gClientSecret)) opt.Google.ClientSecret = gClientSecret;
     }
 }
 

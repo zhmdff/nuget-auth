@@ -11,6 +11,7 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata);
     Task LogoutAsync(string refreshToken);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
+    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata);
 }
 
 public record RegisterRequest(

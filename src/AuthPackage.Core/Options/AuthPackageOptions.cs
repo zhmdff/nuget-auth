@@ -12,6 +12,7 @@ public class AuthPackageOptions
     public SuperAdminOptions SuperAdmin { get; set; } = new();
     public EmergencyAccessOptions EmergencyAccess { get; set; } = new();
     public DatabaseOptions Database { get; set; } = new();
+    public GoogleOAuthOptions Google { get; set; } = new();
 
     /// <summary>
     /// Unique project identifier embedded in every JWT.
@@ -132,4 +133,11 @@ public class EmergencyAccessOptions
 
     /// <summary>Token TTL in minutes (default: 5 minutes)</summary>
     public int TokenExpiryMinutes { get; set; } = 5;
+}
+
+public class GoogleOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
 }

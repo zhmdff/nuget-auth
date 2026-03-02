@@ -181,6 +181,60 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
 
         _lockoutPolicy.ResetAttempts(user);
+        return await ProcessLoginAsync(user, metadata, "Login");
+    }
+
+    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
+    {
+        // Find existing user by provider and id, OR by email
+        var user = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
+
+        if (user == null)
+        {
+            user = await _userRepository.GetByIdentifierAsync(email);
+            if (user != null)
+            {
+                // Link account
+                user.SocialProvider = provider;
+                user.SocialProviderId = providerUserId;
+                await _userRepository.UpdateAsync(user);
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        if (user == null)
+        {
+            // Register new user
+            user = new TUser
+            {
+                Email = email,
+                NormalizedEmail = email.Trim().ToUpperInvariant(),
+                FullName = fullName,
+                SocialProvider = provider,
+                SocialProviderId = providerUserId,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                EmailConfirmed = true,
+                PasswordHash = "SOCIAL_LOGIN_NO_PASSWORD" // Placeholder since it's required in model but not used for social
+            };
+
+            await _userRepository.CreateAsync(user);
+            await _context.SaveChangesAsync();
+            await _eventHandler.OnUserCreatedAsync(user);
+            await _context.SaveChangesAsync();
+        }
+
+        if (!user.IsActive)
+            return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
+
+        if (user.IsDeleted)
+            return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
+
+        return await ProcessLoginAsync(user, metadata, "SocialLogin");
+    }
+
+    private async Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType)
+    {
         user.LastLoginAt = DateTime.UtcNow;
 
         var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
@@ -206,7 +260,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         {
             await _tokenRepository.CreateAsync(refreshToken);
             await _userRepository.UpdateAsync(user);
-            await _auditLogger.LogAsync("Login", true, "User",
+            await _auditLogger.LogAsync(actionType, true, "User",
                 user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
             await _eventHandler.OnLoginSuccessAsync(user);
 
@@ -228,7 +282,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         catch (Exception ex)
         {
             try { await transaction.RollbackAsync(); } catch { }
-            return new AuthResult { Success = false, ErrorMessage = "Login failed: " + ex.Message };
+            return new AuthResult { Success = false, ErrorMessage = actionType + " failed: " + ex.Message };
         }
     }
 
