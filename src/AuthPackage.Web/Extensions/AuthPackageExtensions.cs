@@ -142,7 +142,7 @@ public static class AuthPackageExtensions
                 opt.ClientId = rawOptions.Google.ClientId;
                 opt.ClientSecret = rawOptions.Google.ClientSecret;
                 opt.SignInScheme = "External";
-                opt.CallbackPath = "/auth/google-callback";
+                opt.CallbackPath = "/signin-google";
             });
         }
 
