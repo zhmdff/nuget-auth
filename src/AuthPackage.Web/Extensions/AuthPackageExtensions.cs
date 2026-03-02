@@ -457,7 +457,8 @@ public static class AuthPackageExtensions
         if (!string.IsNullOrEmpty(saPass)) opt.SuperAdmin.Password = saPass;
 
         var saCreate = config["AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS"] ?? Environment.GetEnvironmentVariable("AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS");
-        if (bool.TryParse(saCreate, out var createSa)) opt.SuperAdmin.CreateIfNotExists = createSa;
+        if (!string.IsNullOrEmpty(saCreate) && bool.TryParse(saCreate, out var createSa)) 
+            opt.SuperAdmin.CreateIfNotExists = createSa;
 
         // ENV Secret
         var envSecret = config["AUTH_ENV_SECRET"] ?? Environment.GetEnvironmentVariable("AUTH_ENV_SECRET");
@@ -469,7 +470,8 @@ public static class AuthPackageExtensions
 
         // Emergency Access
         var emergEnabled = config["AUTH_EMERGENCY_ACCESS_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_EMERGENCY_ACCESS_ENABLED");
-        if (bool.TryParse(emergEnabled, out var eEnabled)) opt.EmergencyAccess.Enabled = eEnabled;
+        if (!string.IsNullOrEmpty(emergEnabled) && bool.TryParse(emergEnabled, out var eEnabled)) 
+            opt.EmergencyAccess.Enabled = eEnabled;
 
         var emergKey = config["AUTH_EMERGENCY_ACCESS_KEY"] ?? Environment.GetEnvironmentVariable("AUTH_EMERGENCY_ACCESS_KEY");
         if (!string.IsNullOrEmpty(emergKey)) opt.EmergencyAccess.Key = emergKey;
@@ -480,20 +482,25 @@ public static class AuthPackageExtensions
             out var minLen)) opt.Password.MinLength = minLen;
 
         var reqUpper = config["AUTH_PASSWORD_REQUIRE_UPPERCASE"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_UPPERCASE");
-        if (bool.TryParse(reqUpper, out var upper)) opt.Password.RequireUppercase = upper;
-
+        if (!string.IsNullOrEmpty(reqUpper) && bool.TryParse(reqUpper, out var upper)) 
+            opt.Password.RequireUppercase = upper;
+            
         var reqLower = config["AUTH_PASSWORD_REQUIRE_LOWERCASE"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_LOWERCASE");
-        if (bool.TryParse(reqLower, out var lower)) opt.Password.RequireLowercase = lower;
-
+        if (!string.IsNullOrEmpty(reqLower) && bool.TryParse(reqLower, out var lower)) 
+            opt.Password.RequireLowercase = lower;
+            
         var reqDigit = config["AUTH_PASSWORD_REQUIRE_DIGIT"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_DIGIT");
-        if (bool.TryParse(reqDigit, out var digit)) opt.Password.RequireDigit = digit;
-
+        if (!string.IsNullOrEmpty(reqDigit) && bool.TryParse(reqDigit, out var digit)) 
+            opt.Password.RequireDigit = digit;
+            
         var reqSpecial = config["AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR");
-        if (bool.TryParse(reqSpecial, out var special)) opt.Password.RequireSpecialChar = special;
+        if (!string.IsNullOrEmpty(reqSpecial) && bool.TryParse(reqSpecial, out var special)) 
+            opt.Password.RequireSpecialChar = special;
 
         // Google OAuth
         var googleEnabled = config["AUTH_GOOGLE_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_ENABLED");
-        if (bool.TryParse(googleEnabled, out var gEnabled)) opt.Google.Enabled = gEnabled;
+        if (!string.IsNullOrEmpty(googleEnabled) && bool.TryParse(googleEnabled, out var gEnabled)) 
+            opt.Google.Enabled = gEnabled;
 
         var gClientId = config["AUTH_GOOGLE_CLIENT_ID"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_CLIENT_ID");
         if (!string.IsNullOrEmpty(gClientId)) opt.Google.ClientId = gClientId;

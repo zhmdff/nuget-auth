@@ -1,9 +1,9 @@
-# Zhmdff.Auth v2.0.0 — Enterprise Authentication for ASP.NET Core 8+
+# Zhmdff.Auth v2.0.9 — Enterprise Authentication for ASP.NET Core 8+
 
 [![NuGet](https://img.shields.io/badge/nuget-Zhmdff.Auth-blue)](https://www.nuget.org/packages/Zhmdff.Auth)
 [![.NET](https://img.shields.io/badge/.NET-8.0-purple)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.0.0-orange)](https://github.com/zhmdff/AuthPackage)
+[![Version](https://img.shields.io/badge/version-2.0.9-orange)](https://github.com/zhmdff/AuthPackage)
 [![CI](https://github.com/zhmdff/AuthPackage/actions/workflows/ci.yml/badge.svg)](https://github.com/zhmdff/AuthPackage/actions/workflows/ci.yml)
 
 Zhmdff.Auth is a production-ready, modular authentication library that eliminates at least 40 hours of repetitive identity infrastructure coding. It provides a complete identity system with Dynamic RBAC, Audit Logging, and Enterprise-grade security out of the box.
@@ -31,6 +31,7 @@ graph TD
 *   **Dynamic RBAC**: Create roles and permissions on-the-fly via Admin API.
 *   **JWT Hardening**: Access tokens + rotating Refresh Tokens with family-level revocation.
 *   **Database Agnostic**: Switch between **PostgreSQL** and **SQL Server** via environment variables. Provider-aware filtered indexes ensure compatibility with both databases.
+*   **Google OAuth**: First-class social login via Google — auto create/link user accounts.
 *   **SuperAdmin Seeder**: Bootstrap your system using environment variables on first run.
 *   **Emergency Access**: "Break-glass" system for 5-minute SuperAdmin access via secure headers.
 *   **Audit Trail**: Immutable logs of every action, registration to permission changes.
@@ -77,6 +78,9 @@ The package utilizes a **fail-fast** startup validator. Ensure these are set in 
 | `AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR` | `false` | Require at least one special character. |
 | `AUTH_EMERGENCY_ACCESS_ENABLED` | `false` | Enable break-glass access system. |
 | `AUTH_EMERGENCY_ACCESS_KEY` | — | Secret key for emergency access (required if enabled). |
+| `AUTH_GOOGLE_ENABLED` | `false` | Enable Google OAuth social login. |
+| `AUTH_GOOGLE_CLIENT_ID` | — | Google OAuth 2.0 Client ID. |
+| `AUTH_GOOGLE_CLIENT_SECRET` | — | Google OAuth 2.0 Client Secret. |
 
 ---
 
@@ -118,6 +122,11 @@ app.Run();
 *   `POST /refresh`: Uses cookie or body `{ refreshToken }`.
 *   `POST /logout`: Revokes entire refresh token family.
 *   `POST /change-password`: Updates password (Auth Required). Validates new password strength.
+*   `GET /auth/google`: Initiates Google OAuth redirect flow. Accepts optional `?returnUrl=`.
+*   `GET /auth/google-callback`: Handles Google callback, creates/links user, sets refresh cookie.
+
+> [!NOTE]
+> Google endpoints must be registered explicitly in your `Program.cs`. See USAGE.md section 10 for the full setup.
 
 ### 🛡 Admin Endpoints (`/admin`)
 *Requires Authentication + Specific Permissions. SuperAdmin bypasses all.*
