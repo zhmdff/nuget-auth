@@ -119,7 +119,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            return new AuthResult { Success = true, User = SanitizeUser(user) };
+            return new AuthResult { Success = true, User = SanitizeUser(user, null) };
         }
         catch (Exception ex)
         {
@@ -238,6 +238,9 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         user.LastLoginAt = DateTime.UtcNow;
 
         var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+        if (!_options.Role.AllowMultipleRoles && roles.Count > 1) 
+            roles = roles.Take(1).ToList();
+
         var permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
         var extraClaims = await _claimsEnricher.EnrichAsync(user);
 
@@ -274,7 +277,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
                 Success = true,
                 AccessToken = accessToken,
                 RefreshToken = refreshTokenValue,
-                User = SanitizeUser(user),
+                User = SanitizeUser(user, roles),
                 Roles = roles,
                 Permissions = permissions
             };
@@ -331,6 +334,9 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         };
 
         var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+        if (!_options.Role.AllowMultipleRoles && roles.Count > 1) 
+            roles = roles.Take(1).ToList();
+
         var permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
         var extraClaims = await _claimsEnricher.EnrichAsync(user);
 
@@ -352,7 +358,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
                 Success = true,
                 AccessToken = accessToken,
                 RefreshToken = newRefreshTokenValue,
-                User = SanitizeUser(user),
+                User = SanitizeUser(user, roles),
                 Roles = roles,
                 Permissions = permissions
             };
@@ -451,8 +457,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
     }
 
-    private static UserDto SanitizeUser(BaseAuthUser user)
+    private static UserDto SanitizeUser(BaseAuthUser user, IEnumerable<string>? roles)
     {
-        return UserDto.FromUser(user);
+        return UserDto.FromUser(user, roles);
     }
 }

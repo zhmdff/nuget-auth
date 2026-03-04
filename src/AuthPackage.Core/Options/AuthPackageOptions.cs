@@ -13,6 +13,7 @@ public class AuthPackageOptions
     public EmergencyAccessOptions EmergencyAccess { get; set; } = new();
     public DatabaseOptions Database { get; set; } = new();
     public GoogleOAuthOptions Google { get; set; } = new();
+    public RoleOptions Role { get; set; } = new();
 
     /// <summary>
     /// Unique project identifier embedded in every JWT.
@@ -140,4 +141,13 @@ public class GoogleOAuthOptions
     public bool Enabled { get; set; } = false;
     public string ClientId { get; set; } = string.Empty;
     public string ClientSecret { get; set; } = string.Empty;
+}
+
+public class RoleOptions
+{
+    /// <summary>
+    /// AUTH_ROLE_ALLOW_MULTIPLE
+    /// If false (default), users can only have one role. Assigning a new role will remove existing ones.
+    /// </summary>
+    public bool AllowMultipleRoles { get; set; } = false;
 }

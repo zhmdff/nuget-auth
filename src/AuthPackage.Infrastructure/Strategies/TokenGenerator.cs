@@ -40,7 +40,8 @@ public class TokenGenerator : ITokenGenerator
             claims.Add(new("project_id", _options.ProjectId));
 
         // Roles as repeated claims (standard JWT pattern)
-        foreach (var role in roles)
+        var rolesToInclude = _options.Role.AllowMultipleRoles ? roles : roles.Take(1);
+        foreach (var role in rolesToInclude)
             claims.Add(new(ClaimTypes.Role, role));
 
         // Permissions as repeated claims

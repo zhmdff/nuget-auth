@@ -507,6 +507,11 @@ public static class AuthPackageExtensions
 
         var gClientSecret = config["AUTH_GOOGLE_CLIENT_SECRET"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_CLIENT_SECRET");
         if (!string.IsNullOrEmpty(gClientSecret)) opt.Google.ClientSecret = gClientSecret;
+
+        // Role Options
+        var allowMultipleRoles = config["AUTH_ROLE_ALLOW_MULTIPLE"] ?? Environment.GetEnvironmentVariable("AUTH_ROLE_ALLOW_MULTIPLE");
+        if (!string.IsNullOrEmpty(allowMultipleRoles) && bool.TryParse(allowMultipleRoles, out var allowMultiple))
+            opt.Role.AllowMultipleRoles = allowMultiple;
     }
 }
 

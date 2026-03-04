@@ -16,6 +16,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
     private readonly IAuditLogger _auditLogger;
     private readonly IAuthEventHandler _eventHandler;
     private readonly AuthDbContext<TUser> _context;
+    private readonly AuthPackageOptions _options;
 
     public AdminService(
         IUserRepository<TUser> userRepository,
@@ -24,7 +25,8 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         IAuditLogRepository auditLogRepository,
         IAuditLogger auditLogger,
         IAuthEventHandler eventHandler,
-        AuthDbContext<TUser> context)
+        AuthDbContext<TUser> context,
+        IOptions<AuthPackageOptions> options)
     {
         _userRepository = userRepository;
         _roleRepository = roleRepository;
@@ -33,6 +35,7 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         _auditLogger = auditLogger;
         _eventHandler = eventHandler;
         _context = context;
+        _options = options.Value;
     }
 
     // ---- Users ----
@@ -83,6 +86,19 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         var user = await _userRepository.GetByIdAsync(userId);
         var role = await _roleRepository.GetByIdAsync(roleId);
         if (user == null || role == null) return false;
+
+        if (!_options.Role.AllowMultipleRoles)
+        {
+            var existingRoles = await _roleRepository.GetRoleNamesByUserIdAsync(userId);
+            foreach (var roleName in existingRoles)
+            {
+                var r = await _roleRepository.GetByNameAsync(roleName.ToUpperInvariant());
+                if (r != null)
+                {
+                    await _roleRepository.RemoveRoleFromUserAsync(userId, r.Id);
+                }
+            }
+        }
 
         await _roleRepository.AssignRoleToUserAsync(userId, roleId, performedByUserId);
 
