@@ -1,5 +1,6 @@
 using AuthPackage.Core.DTOs;
 using AuthPackage.Core.Entities;
+using System.ComponentModel.DataAnnotations;
 
 namespace AuthPackage.Core.Interfaces;
 
@@ -15,14 +16,39 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
 }
 
 public record RegisterRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MinLength(1, ErrorMessage = "Identifier cannot be empty.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
     string Identifier,
+
+    [property: Required(ErrorMessage = "Password is required.")]
+    [property: MinLength(1, ErrorMessage = "Password cannot be empty.")]
+    [property: MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
     string Password,
+
+    [property: MaxLength(100, ErrorMessage = "FullName cannot exceed 100 characters.")]
     string? FullName = null,
+
+    [property: MaxLength(256, ErrorMessage = "Email cannot exceed 256 characters.")]
+    [property: EmailAddress(ErrorMessage = "Email format is invalid.")]
     string? Email = null,
+
+    [property: MaxLength(20, ErrorMessage = "PhoneNumber cannot exceed 20 characters.")]
     string? PhoneNumber = null,
+
+    [property: MaxLength(256, ErrorMessage = "UserName cannot exceed 256 characters.")]
     string? UserName = null);
 
-public record LoginRequest(string Identifier, string Password);
+public record LoginRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MinLength(1, ErrorMessage = "Identifier cannot be empty.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier,
+
+    [property: Required(ErrorMessage = "Password is required.")]
+    [property: MinLength(1, ErrorMessage = "Password cannot be empty.")]
+    [property: MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
+    string Password);
 public record RequestMetadata(string? IpAddress, string? UserAgent);
 
 public class AuthResult

@@ -85,6 +85,23 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 
 ---
 
+## Changes
+
+### 2026-03-04 - Audit Fixes & Hardening (v2.3.0)
+- **GUID Alignment**: Standardized `UserDto.Id` as a string-serialized GUID for unified interop with NPM.
+- **JWT Hardening**: Enforced mandatory 32-character minimum for `AUTH_JWT_SECRET`.
+- **BCrypt Config**: Added `AUTH_BCRYPT_WORK_FACTOR` (default 11) for enterprise-grade control of password hashing cost.
+- **DTO Sync**: Synchronized `RegisterRequest` and `User` fields across NuGet and NPM.
+
+### 2026-03-04 - Security Hardening (v2.2.0)
+- **Input Validation**: Added `InputValidator` utility and DataAnnotations to `RegisterRequest` and `LoginRequest`.
+- **Security Headers**: Automatic injection of `X-Frame-Options`, `CSP`, `X-Content-Type-Options`, and `Referrer-Policy`.
+- **ENV Binding**: Configuration for `Lockout` and `RateLimit` now fully supports environment variables.
+- **Open Redirect Fix**: Sanitized `returnUrl` in Google Social Login callback.
+- **Social Login Hardening**: Replaced static sentinel with cryptographically random `PasswordHash` for social accounts.
+
+---
+
 ## 📝 License
 MIT License. Created and maintained by [Mahmud Ahmadov](https://github.com/zhmdff).
 

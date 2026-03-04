@@ -1,11 +1,22 @@
 using Xunit;
 using AuthPackage.Infrastructure.Strategies;
+using AuthPackage.Core.Options;
+using Microsoft.Extensions.Options;
+using Moq;
 
 namespace AuthPackage.Tests.Strategies;
 
 public class BCryptPasswordHasherTests
 {
-    private readonly BCryptPasswordHasher _hasher = new();
+    private readonly BCryptPasswordHasher _hasher;
+
+    public BCryptPasswordHasherTests()
+    {
+        var options = new AuthPackageOptions();
+        var mockOptions = new Mock<IOptions<AuthPackageOptions>>();
+        mockOptions.Setup(o => o.Value).Returns(options);
+        _hasher = new BCryptPasswordHasher(mockOptions.Object);
+    }
 
     [Fact]
     public void HashPassword_ReturnsNonEmptyHash()

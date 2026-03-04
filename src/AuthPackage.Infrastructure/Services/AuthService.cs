@@ -5,6 +5,7 @@ using AuthPackage.Core.Options;
 using AuthPackage.Core.Utilities;
 using AuthPackage.Infrastructure.Data;
 using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
 
 namespace AuthPackage.Infrastructure.Services;
 
@@ -215,7 +216,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow,
                 EmailConfirmed = true,
-                PasswordHash = "SOCIAL_LOGIN_NO_PASSWORD" // Placeholder since it's required in model but not used for social
+                PasswordHash = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) // No password for social accounts
             };
 
             await _userRepository.CreateAsync(user);

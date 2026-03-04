@@ -1,6 +1,7 @@
 using AuthPackage.Core.Entities;
 using AuthPackage.Core.Interfaces;
 using AuthPackage.Core.Options;
+using AuthPackage.Core.Utilities;
 using AuthPackage.Infrastructure.Data;
 using AuthPackage.Infrastructure.Repositories;
 using AuthPackage.Infrastructure.Services;
@@ -199,6 +200,24 @@ public static class AuthPackageExtensions
             }
         }
 
+        // Security headers middleware
+        var secOpts = app.Services.GetRequiredService<IOptions<AuthPackageOptions>>().Value.SecurityHeaders;
+        if (secOpts.Enable)
+        {
+            app.Use(async (context, next) =>
+            {
+                var headers = context.Response.Headers;
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["X-Frame-Options"] = "DENY";
+                headers["X-XSS-Protection"] = "1; mode=block";
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
+                if (!string.IsNullOrWhiteSpace(secOpts.ContentSecurityPolicy))
+                    headers["Content-Security-Policy"] = secOpts.ContentSecurityPolicy;
+                await next();
+            });
+        }
+
         return app;
     }
 
@@ -225,6 +244,10 @@ public static class AuthPackageExtensions
             IAuthService<TUser> authService,
             HttpContext context) =>
         {
+            var validationErrors = InputValidator.Validate(request);
+            if (validationErrors != null)
+                return Results.ValidationProblem(validationErrors);
+
             var meta = GetMetadata(context);
             var result = await authService.RegisterAsync(request, meta);
 
@@ -241,6 +264,10 @@ public static class AuthPackageExtensions
             HttpContext context,
             Microsoft.Extensions.Options.IOptions<AuthPackageOptions> opt) =>
         {
+            var validationErrors = InputValidator.Validate(request);
+            if (validationErrors != null)
+                return Results.ValidationProblem(validationErrors);
+
             var meta = GetMetadata(context);
             var result = await authService.LoginAsync(request, meta);
 
@@ -373,7 +400,13 @@ public static class AuthPackageExtensions
                     AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
 
                 if (!string.IsNullOrEmpty(returnUrl))
+                {
+                    // Open redirect guard — only allow relative local paths
+                    if (!IsLocalUrl(returnUrl))
+                        return Results.BadRequest(new { error = "Invalid returnUrl: only relative paths are allowed." });
+
                     return Results.Redirect(returnUrl);
+                }
 
                 return Results.Ok(authResult);
             });
@@ -388,6 +421,16 @@ public static class AuthPackageExtensions
         new(
             context.Connection.RemoteIpAddress?.ToString(),
             context.Request.Headers["User-Agent"].ToString());
+
+    /// <summary>
+    /// Returns true only for relative URLs that start with '/' and do not
+    /// contain '//' (which would allow scheme-relative external redirects).
+    /// </summary>
+    private static bool IsLocalUrl(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return false;
+        return url.StartsWith('/') && !url.StartsWith("//");
+    }
 
     private static void AppendRefreshTokenCookie(HttpResponse response, string token, AuthPackageOptions options)
     {
@@ -497,6 +540,10 @@ public static class AuthPackageExtensions
         if (!string.IsNullOrEmpty(reqSpecial) && bool.TryParse(reqSpecial, out var special)) 
             opt.Password.RequireSpecialChar = special;
 
+        var bcryptWork = config["AUTH_BCRYPT_WORK_FACTOR"] ?? Environment.GetEnvironmentVariable("AUTH_BCRYPT_WORK_FACTOR");
+        if (!string.IsNullOrEmpty(bcryptWork) && int.TryParse(bcryptWork, out var work))
+            opt.Password.BcryptWorkFactor = work;
+
         // Google OAuth
         var googleEnabled = config["AUTH_GOOGLE_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_ENABLED");
         if (!string.IsNullOrEmpty(googleEnabled) && bool.TryParse(googleEnabled, out var gEnabled)) 
@@ -512,6 +559,40 @@ public static class AuthPackageExtensions
         var allowMultipleRoles = config["AUTH_ROLE_ALLOW_MULTIPLE"] ?? Environment.GetEnvironmentVariable("AUTH_ROLE_ALLOW_MULTIPLE");
         if (!string.IsNullOrEmpty(allowMultipleRoles) && bool.TryParse(allowMultipleRoles, out var allowMultiple))
             opt.Role.AllowMultipleRoles = allowMultiple;
+
+        // Lockout Options (Gap C)
+        if (int.TryParse(
+            config["AUTH_LOCKOUT_MAX_ATTEMPTS"] ?? Environment.GetEnvironmentVariable("AUTH_LOCKOUT_MAX_ATTEMPTS"),
+            out var maxAttempts)) opt.Lockout.MaxFailedAttempts = maxAttempts;
+
+        if (int.TryParse(
+            config["AUTH_LOCKOUT_MINUTES"] ?? Environment.GetEnvironmentVariable("AUTH_LOCKOUT_MINUTES"),
+            out var lockoutMins)) opt.Lockout.LockoutMinutes = lockoutMins;
+
+        // Rate Limit Options (Gap C)
+        var rlEnabled = config["AUTH_RATELIMIT_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_RATELIMIT_ENABLED");
+        if (!string.IsNullOrEmpty(rlEnabled) && bool.TryParse(rlEnabled, out var rlEnabledVal))
+            opt.RateLimit.EnableRateLimiting = rlEnabledVal;
+
+        if (int.TryParse(
+            config["AUTH_RATELIMIT_PERMIT_LIMIT"] ?? Environment.GetEnvironmentVariable("AUTH_RATELIMIT_PERMIT_LIMIT"),
+            out var permitLimit)) opt.RateLimit.PermitLimit = permitLimit;
+
+        if (int.TryParse(
+            config["AUTH_RATELIMIT_WINDOW_SECONDS"] ?? Environment.GetEnvironmentVariable("AUTH_RATELIMIT_WINDOW_SECONDS"),
+            out var windowSecs)) opt.RateLimit.WindowSeconds = windowSecs;
+
+        if (int.TryParse(
+            config["AUTH_RATELIMIT_QUEUE_LIMIT"] ?? Environment.GetEnvironmentVariable("AUTH_RATELIMIT_QUEUE_LIMIT"),
+            out var queueLim)) opt.RateLimit.QueueLimit = queueLim;
+
+        // Security Headers Options (Gap B)
+        var shEnabled = config["AUTH_SECURITY_HEADERS_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_SECURITY_HEADERS_ENABLED");
+        if (!string.IsNullOrEmpty(shEnabled) && bool.TryParse(shEnabled, out var shEnabledVal))
+            opt.SecurityHeaders.Enable = shEnabledVal;
+
+        var csp = config["AUTH_SECURITY_HEADERS_CSP"] ?? Environment.GetEnvironmentVariable("AUTH_SECURITY_HEADERS_CSP");
+        if (!string.IsNullOrEmpty(csp)) opt.SecurityHeaders.ContentSecurityPolicy = csp;
     }
 }
 

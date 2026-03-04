@@ -52,7 +52,15 @@ public class TokenGenerator : ITokenGenerator
             claims.AddRange(additionalClaims);
 
         var expiryMinutes = overrideExpiryMinutes ?? _options.Jwt.ExpiryMinutes;
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Jwt.SecretKey));
+        var secret = _options.Jwt.SecretKey;
+        
+        if (string.IsNullOrEmpty(secret) || secret.Length < 32)
+        {
+            throw new InvalidOperationException(
+                "Security Risk: AUTH_JWT_SECRET must be at least 32 characters long to protect against brute-force attacks.");
+        }
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var token = new JwtSecurityToken(

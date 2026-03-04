@@ -14,6 +14,7 @@ public class AuthPackageOptions
     public DatabaseOptions Database { get; set; } = new();
     public GoogleOAuthOptions Google { get; set; } = new();
     public RoleOptions Role { get; set; } = new();
+    public SecurityHeadersOptions SecurityHeaders { get; set; } = new();
 
     /// <summary>
     /// Unique project identifier embedded in every JWT.
@@ -100,6 +101,7 @@ public class PasswordOptions
     public int MinLength { get; set; } = 8;
     public bool RequireUppercase { get; set; } = true;
     public bool RequireLowercase { get; set; } = true;
+    public int BcryptWorkFactor { get; set; } = 11;
     public bool RequireDigit { get; set; } = true;
     public bool RequireSpecialChar { get; set; } = false;
 }
@@ -150,4 +152,20 @@ public class RoleOptions
     /// If false (default), users can only have one role. Assigning a new role will remove existing ones.
     /// </summary>
     public bool AllowMultipleRoles { get; set; } = false;
+}
+
+public class SecurityHeadersOptions
+{
+    /// <summary>
+    /// When true (default), security headers are injected into every response by UseAuthPackage.
+    /// Set AUTH_SECURITY_HEADERS_ENABLED=false to disable.
+    /// </summary>
+    public bool Enable { get; set; } = true;
+
+    /// <summary>
+    /// Content-Security-Policy header value.
+    /// Defaults to "default-src 'self'" — restrict to same origin only.
+    /// Set AUTH_SECURITY_HEADERS_CSP to override.
+    /// </summary>
+    public string ContentSecurityPolicy { get; set; } = "default-src 'self'";
 }
