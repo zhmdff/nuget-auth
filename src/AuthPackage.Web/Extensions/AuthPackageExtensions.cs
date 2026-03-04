@@ -378,14 +378,20 @@ public static class AuthPackageExtensions
             {
                 var result = await context.AuthenticateAsync("External");
                 if (!result.Succeeded)
-                    return Results.BadRequest(new { error = "Google authentication failed" });
+                {
+                    var failUrl = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl;
+                    return Results.Redirect($"{failUrl}{(failUrl.Contains('?') ? "&" : "?")}error=google_auth_failed");
+                }
 
-                var email = result.Principal.FindFirstValue(ClaimTypes.Email);
-                var sub = result.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
-                var name = result.Principal.FindFirstValue(ClaimTypes.Name);
+                var email = result.Principal?.FindFirstValue(ClaimTypes.Email);
+                var sub   = result.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var name  = result.Principal?.FindFirstValue(ClaimTypes.Name);
 
                 if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub))
-                    return Results.BadRequest(new { error = "Missing required claims from Google" });
+                {
+                    var failUrl = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl;
+                    return Results.Redirect($"{failUrl}{(failUrl.Contains('?') ? "&" : "?")}error=missing_claims");
+                }
 
                 // Clear temp cookie
                 await context.SignOutAsync("External");
@@ -394,21 +400,37 @@ public static class AuthPackageExtensions
                 var authResult = await authService.SocialLoginAsync("Google", sub, email, name, meta);
 
                 if (!authResult.Success)
-                    return Results.BadRequest(authResult);
+                {
+                    var failUrl = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl;
+                    return Results.Redirect($"{failUrl}{(failUrl.Contains('?') ? "&" : "?")}error=login_failed");
+                }
 
                 if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
                     AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
 
-                if (!string.IsNullOrEmpty(returnUrl))
+                // Always redirect in the browser flow
+                var finalUrl = returnUrl;
+                if (string.IsNullOrEmpty(finalUrl))
                 {
-                    // Open redirect guard — only allow relative local paths
-                    if (!IsLocalUrl(returnUrl))
-                        return Results.BadRequest(new { error = "Invalid returnUrl: only relative paths are allowed." });
-
-                    return Results.Redirect(returnUrl);
+                    finalUrl = string.IsNullOrEmpty(opt.Value.FrontendUrl) ? "/" : opt.Value.FrontendUrl;
+                }
+                else
+                {
+                    // If it's a relative path, prefix it with FrontendUrl if available
+                    if (IsLocalUrl(finalUrl) && !string.IsNullOrEmpty(opt.Value.FrontendUrl))
+                    {
+                        var baseUrl = opt.Value.FrontendUrl.TrimEnd('/');
+                        finalUrl = $"{baseUrl}{finalUrl}";
+                    }
+                    
+                    // Relaxed validation: Allow relative OR absolute URLs to support frontend redirection
+                    if (!IsLocalUrl(finalUrl) && !Uri.TryCreate(finalUrl, UriKind.Absolute, out _))
+                    {
+                        finalUrl = string.IsNullOrEmpty(opt.Value.FrontendUrl) ? "/" : opt.Value.FrontendUrl;
+                    }
                 }
 
-                return Results.Ok(authResult);
+                return Results.Redirect(finalUrl);
             });
         }
 
@@ -593,6 +615,10 @@ public static class AuthPackageExtensions
 
         var csp = config["AUTH_SECURITY_HEADERS_CSP"] ?? Environment.GetEnvironmentVariable("AUTH_SECURITY_HEADERS_CSP");
         if (!string.IsNullOrEmpty(csp)) opt.SecurityHeaders.ContentSecurityPolicy = csp;
+
+        // Frontend URL
+        var fUrl = config["AUTH_FRONTEND_URL"] ?? Environment.GetEnvironmentVariable("AUTH_FRONTEND_URL");
+        if (!string.IsNullOrEmpty(fUrl)) opt.FrontendUrl = fUrl;
     }
 }
 

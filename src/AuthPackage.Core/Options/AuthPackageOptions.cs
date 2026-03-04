@@ -26,6 +26,12 @@ public class AuthPackageOptions
     /// Secret used to verify ENV authenticity (AUTH_ENV_SECRET).
     /// </summary>
     public string EnvSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Base URL of the frontend application for redirection.
+    /// Set via AUTH_FRONTEND_URL environment variable.
+    /// </summary>
+    public string FrontendUrl { get; set; } = string.Empty;
 }
 
 public class DatabaseOptions
