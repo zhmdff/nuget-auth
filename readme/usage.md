@@ -77,36 +77,43 @@ AUTH_EMERGENCY_ACCESS_KEY=Emergency-Key-456
 ## 2. Minimal API Boilerplate
 
 ```csharp
+// Single using — covers AddAuthPackage, MapAuthEndpoints, AND MapAdminEndpoints
 using AuthPackage.Web.Extensions;
 using AuthPackage.Core.Entities;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Optional: Custom User Type
-public class MyUser : ApplicationUser {
+// Optional: Custom User Type (inherit from ApplicationUser)
+public class MyUser : ApplicationUser
+{
     public string? Department { get; set; }
 }
 
-// Registry (with optional code-based config)
+// Register all auth services
 builder.Services.AddAuthPackage<MyUser>(builder.Configuration, opt =>
 {
-    // Override password policy in code (optional, ENV takes priority)
+    // Code-based overrides (ENV variables always take priority)
     opt.Password.MinLength = 10;
     opt.Password.RequireSpecialChar = true;
 });
 
 var app = builder.Build();
 
-// Configuration
+// Middleware order matters — keep this exact sequence
 app.UseAuthPackage<MyUser>(applyMigrationsOnStartup: true);
-app.UseEmergencyAccess<MyUser>(); // Header: X-Auth-Emergency
+app.UseEmergencyAccess<MyUser>(); // optional: X-Auth-Emergency header
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Mapping
-app.MapAuthEndpoints<MyUser>();
+// Map endpoints
+app.MapAuthEndpoints<MyUser>(); // /auth/*
+app.MapAdminEndpoints();        // /admin/*  (no <TUser> needed)
+
 app.Run();
 ```
+
+> [!TIP]
+> `MapAdminEndpoints()` and `MapAuthEndpoints<TUser>()` are both in `AuthPackage.Web.Extensions` since **v2.4.0**. A single `using AuthPackage.Web.Extensions;` is all you need.
 
 ---
 
@@ -114,40 +121,57 @@ app.Run();
 
 Zhmdff.Auth does **not** bundle pre-built migrations. You must generate them in your own project so that EF Core can correctly map your `TUser` type to the database.
 
-### Step 1: Create a Migration Factory
-To use `dotnet ef` CLI tools, create a file named `AuthDbContextFactory.cs` in your backend root. You can inherit from our helper to save time:
+### Step 0: Install the EF Design Package (one-time)
+The `dotnet ef` CLI requires this package to build the project at design time:
+```bash
+dotnet add package Microsoft.EntityFrameworkCore.Design
+```
+> [!IMPORTANT]
+> Without this package, all `dotnet ef` commands will fail with cryptic errors like `Unable to create a 'DbContext' of type 'RuntimeType'`.
 
+### Step 1: Install the Global EF Tool (one-time)
+```bash
+dotnet tool install --global dotnet-ef
+```
+
+### Step 2: Create a Migration Factory
+Create a file named `AppDbContextFactory.cs` in your backend project root:
 ```csharp
 using AuthPackage.Core.Entities;
 using AuthPackage.Infrastructure.Factories;
 
-public class MyDesignTimeFactory : BaseAuthDbContextFactory<ApplicationUser>
+// Replace "YourBackendAssemblyName" with the name of your backend .csproj (without .csproj)
+public class AppDbContextFactory : BaseAuthDbContextFactory<ApplicationUser>
 {
-    // Default constructor uses "AUTH_DB_CONNECTION_STRING" and "backend" assembly name.
-    // Overide constructor to change defaults.
-    public MyDesignTimeFactory() : base("AUTH_DB_CONNECTION_STRING", "backend") { }
+    public AppDbContextFactory() : base("AUTH_DB_CONNECTION_STRING", "YourBackendAssemblyName") { }
 }
 ```
 
-### Step 2: Generate Tables
-Run these commands in your backend directory:
-
+### Step 3: Generate Migrations
 ```bash
-# 1. Install Tools
-dotnet tool install --global dotnet-ef
-
-# 2. Add Migrations
+# IMPORTANT: Ensure your AUTH_DB_CONNECTION_STRING is present in appsettings.json
+# or as an environment variable before running this.
 dotnet ef migrations add InitialCreate --output-dir Migrations
-
-# 3. Update DB (or reliance on applyMigrationsOnStartup in UseAuthPackage)
 dotnet ef database update
 ```
 
-### Step 3: Fix EF "Missing Usings" Bug
-The `dotnet ef` tool sometimes fails to add the required `using` for your user type in generated files. If you get build errors after running the command above, check your `Migrations/xxx_InitialCreate.Designer.cs` and add:
+> [!WARNING]
+> **Known EF CLI quirk — missing namespace in generated files**
+>
+> After `dotnet ef migrations add`, open `Migrations/xxxxxxxx_InitialCreate.Designer.cs`.
+> If you see red squiggles under `ApplicationUser`, add this line at the top:
+> ```csharp
+> using AuthPackage.Core.Entities;
+> ```
+> This is a known EF tooling bug — the generator does not auto-add usings for types
+> coming from referenced library packages.
+
+### Step 4: Apply Migrations on Startup (Alternative)
+Instead of `dotnet ef database update`, you can apply pending migrations automatically:
 ```csharp
-using AuthPackage.Core.Entities;
+app.UseAuthPackage<ApplicationUser>(applyMigrationsOnStartup: true);
 ```
+Use this in development only. For production, prefer running migrations explicitly as part of your deployment pipeline.
 
 ---
 
@@ -398,12 +422,17 @@ The test suite covers:
 
 ## 9. Common Issues & Troubleshooting
 
-*   **Migration Errors**: Ensure your DB User has `CREATE` permissions.
-*   **JWT Invalid**: Check if `AUTH_JWT_ISSUER` and `AUTH_JWT_AUDIENCE` match between server and client.
-*   **Rate Limited**: If you see `429 Too Many Requests`, ease up on the `login` or `register` calls.
-*   **Env Missing**: Check console logs; the library prints exactly which ENV variable is missing on startup.
-*   **Password Rejected**: Check password policy settings. Default requires 8+ chars with uppercase, lowercase, and digit.
-*   **MSSQL Filtered Index Issues**: Ensure you are on v2.0.0+ which uses provider-aware index quoting.
+| Error | Cause | Fix |
+| :--- | :--- | :--- |
+| `Unable to create a 'DbContext' of type 'RuntimeType'` | `Microsoft.EntityFrameworkCore.Design` package is missing from your project. | `dotnet add package Microsoft.EntityFrameworkCore.Design` |
+| `'WebApplication' does not contain a definition for 'MapAdminEndpoints'` | Missing `using AuthPackage.Web.Extensions;` or using a version < 2.4.0. | Add `using AuthPackage.Web.Extensions;` at the top of `Program.cs`. |
+| `CS0246: 'ApplicationUser' could not be found` in Migrations | Known EF tooling quirk — generator omits usings for library types. | Manually add `using AuthPackage.Core.Entities;` to the generated `.Designer.cs` file. |
+| `CS1061: 'IServiceCollection' does not contain a definition for 'AddOpenApi'` | Project targets net8.0 but package targets net9.0. | Your project targets an older TFM than the package version. Use `<TargetFramework>net8.0</TargetFramework>` and `Zhmdff.Auth` v2.4.0+ which supports both. |
+| `AUTH_DB_CONNECTION_STRING not found` at design time | The factory can't find your connection string. | Add it to `appsettings.json` or `appsettings.Development.json`. |
+| Migration Errors | DB user lacks `CREATE` permissions. | Grant permissions or run as admin. |
+| `JWT Invalid` | `AUTH_JWT_ISSUER` and `AUTH_JWT_AUDIENCE` mismatch. | Ensure they match between server config and client. |
+| `429 Too Many Requests` | Rate limiter is active. | Ease requests or set `AUTH_RATELIMIT_ENABLED=false` for dev. |
+| `Password Rejected` | Password policy not met. | Default requires 8+ chars, uppercase, lowercase, digit. |
 
 ---
 

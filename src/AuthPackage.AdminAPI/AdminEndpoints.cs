@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using System.Security.Claims;
 
-namespace AuthPackage.AdminAPI;
+namespace AuthPackage.Web.Extensions;
 
 public static class AdminEndpoints
 {

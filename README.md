@@ -1,4 +1,4 @@
-# Zhmdff.Auth — Enterprise Authentication for ASP.NET Core 8+
+# Zhmdff.Auth — Enterprise Authentication for ASP.NET Core 8 & 9
 
 Zhmdff.Auth is a production-ready, modular authentication library that eliminates at least 40 hours of repetitive identity infrastructure coding. It provides a complete identity system with Dynamic RBAC, Audit Logging, and Enterprise-grade security out of the box.
 
@@ -55,7 +55,7 @@ dotnet add package Zhmdff.Auth
 ## ⚙️ Quick Start
 
 ```csharp
-using AuthPackage.Web.Extensions;
+using AuthPackage.Web.Extensions; // ← single using for ALL endpoints
 using AuthPackage.Core.Entities;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -86,6 +86,13 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 ---
 
 ## Changes
+
+### 2026-03-07 - Multi-Framework Support & Reliability (v2.4.0)
+- **Multi-targeting**: Package now supports both `net8.0` and `net9.0`. No more `TargetFramework` mismatch errors.
+- **`MapAdminEndpoints` namespace fix**: Moved to `AuthPackage.Web.Extensions` — a single `using` now gives access to all endpoints.
+- **`BaseAuthDbContextFactory` fix**: Replaced `Activator.CreateInstance` with direct construction; added clear XML docs about the required `Microsoft.EntityFrameworkCore.Design` package.
+- **Version ranges on dependencies**: All NuGet dependency versions now use ranges (`[8.x, 10.0)`) so the resolver picks the correct build for your TFM automatically.
+- **Docs**: Rewrote migrations guide with the correct step order and a dedicated troubleshooting table covering all known integration errors.
 
 ### 2026-03-04 - Audit Fixes & Hardening (v2.3.0)
 - **GUID Alignment**: Standardized `UserDto.Id` as a string-serialized GUID for unified interop with NPM.
