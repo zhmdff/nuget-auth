@@ -13,6 +13,8 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task LogoutAsync(string refreshToken);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
     Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata);
+    Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
+    Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
 }
 
 public record RegisterRequest(
@@ -49,6 +51,25 @@ public record LoginRequest(
     [property: MinLength(1, ErrorMessage = "Password cannot be empty.")]
     [property: MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
     string Password);
+
+public record ForgotPasswordRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier);
+
+public record ResetPasswordRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier,
+
+    [property: Required(ErrorMessage = "OTP is required.")]
+    [property: StringLength(6, MinimumLength = 6, ErrorMessage = "OTP must be exactly 6 digits.")]
+    string Otp,
+
+    [property: Required(ErrorMessage = "NewPassword is required.")]
+    [property: MinLength(1, ErrorMessage = "NewPassword cannot be empty.")]
+    [property: MaxLength(128, ErrorMessage = "NewPassword cannot exceed 128 characters.")]
+    string NewPassword);
 public record RequestMetadata(string? IpAddress, string? UserAgent);
 
 public class AuthResult

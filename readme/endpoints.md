@@ -61,6 +61,24 @@ Updates the current user's password.
 - **Auth Required**: **Yes**
 - **Payload**: `{ "currentPassword": "...", "newPassword": "..." }`
 
+### `POST /auth/forgot-password`
+Initiates the password reset flow by sending a 6-digit OTP to the user's email.
+- **Payload**: `{ "identifier": "user@example.com" }`
+- **Response**: `{ "success": true }` (always, to prevent user enumeration).
+
+### `POST /auth/reset-password`
+Completes the password reset using the emailed OTP.
+- **Payload**:
+  ```json
+  {
+    "identifier": "user@example.com",
+    "otp": "123456",
+    "newPassword": "NewStrongPassword123!"
+  }
+  ```
+- **Response**: `{ "success": true }` on success, or error message on failure.
+- **Note**: Successfully resetting a password revokes all active refresh tokens for that user.
+
 ### `GET /auth/google`
 Initiates Google OAuth flow.
 - **Query Params**: `?returnUrl=...` (Optional)

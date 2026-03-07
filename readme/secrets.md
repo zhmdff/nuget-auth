@@ -37,7 +37,19 @@ The package is configured primarily via environment variables. These can be set 
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS` | `false` | Create root user on startup. |
+| `AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS` | `false` | Whether to create the SuperAdmin on startup if missing. |
+
+### 📧 Mailgun & Password Reset
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `AUTH_MAILGUN_DOMAIN` | — | Your Mailgun sending domain. |
+| `AUTH_MAILGUN_API_KEY` | — | Your Mailgun Private API Key. |
+| `AUTH_MAILGUN_FROM` | `noreply@{domain}` | The "From" address for sent emails. |
+| `AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES` | `10` | How long a reset OTP remains valid. |
+
+### 🛠 Other Configuration
+| Variable | Default | Description |
+| :--- | :--- | :--- |
 | `AUTH_SUPERADMIN_USERNAME` | — | Root username. |
 | `AUTH_SUPERADMIN_EMAIL` | — | Root email. |
 | `AUTH_SUPERADMIN_PASSWORD` | — | Root password (autohashed). |

@@ -82,6 +82,7 @@ public static class AuthPackageExtensions
         services.TryAddScoped<IAuditLogRepository, AuditLogRepository<TUser>>();
         services.TryAddScoped<IRoleRepository, RoleRepository<TUser>>();
         services.TryAddScoped<IPermissionRepository, PermissionRepository<TUser>>();
+        services.TryAddScoped<IPasswordResetOtpRepository, PasswordResetOtpRepository<TUser>>();
 
         // Strategies — all replaceable via TryAdd
         services.TryAddScoped<ITokenGenerator, TokenGenerator>();
@@ -91,6 +92,7 @@ public static class AuthPackageExtensions
         services.TryAddScoped<IAuthEventHandler, DefaultAuthEventHandler>();
         services.TryAddScoped<IPermissionResolver, DefaultPermissionResolver>();
         services.TryAddScoped<IUserClaimsEnricher, DefaultUserClaimsEnricher>();
+        services.TryAddScoped<IMailSender, MailgunMailSender>();
 
         // Services
         services.TryAddScoped<IAuthService<TUser>, AuthService<TUser>>();
@@ -174,6 +176,9 @@ public static class AuthPackageExtensions
 
         // CORS recommendation: add services.AddCors() in host app with restricted origins
         // CSRF recommendation: use Antiforgery or SameSite=Strict cookies (configured below)
+
+        // Mailgun Client
+        services.AddHttpClient("AuthPackage.Mailgun");
 
         return services;
     }
@@ -443,6 +448,40 @@ public static class AuthPackageExtensions
             });
         }
 
+        // POST /auth/forgot-password
+        group.MapPost("/forgot-password", async (
+            ForgotPasswordRequest request,
+            IAuthService<TUser> authService,
+            HttpContext context) =>
+        {
+            var validationErrors = InputValidator.Validate(request);
+            if (validationErrors != null)
+                return Results.ValidationProblem(validationErrors);
+
+            var meta = GetMetadata(context);
+            var result = await authService.ForgotPasswordAsync(request, meta);
+            return Results.Ok(result);
+        });
+
+        // POST /auth/reset-password
+        group.MapPost("/reset-password", async (
+            ResetPasswordRequest request,
+            IAuthService<TUser> authService,
+            HttpContext context) =>
+        {
+            var validationErrors = InputValidator.Validate(request);
+            if (validationErrors != null)
+                return Results.ValidationProblem(validationErrors);
+
+            var meta = GetMetadata(context);
+            var result = await authService.ResetPasswordAsync(request, meta);
+
+            if (result.Success)
+                return Results.Ok(result);
+
+            return Results.BadRequest(result);
+        });
+
         return endpoints;
     }
 
@@ -628,6 +667,20 @@ public static class AuthPackageExtensions
         // Frontend URL
         var fUrl = config["AUTH_FRONTEND_URL"] ?? Environment.GetEnvironmentVariable("AUTH_FRONTEND_URL");
         if (!string.IsNullOrEmpty(fUrl)) opt.FrontendUrl = fUrl;
+
+        // Password Reset / Mailgun
+        if (int.TryParse(
+            config["AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES"] ?? Environment.GetEnvironmentVariable("AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES"),
+            out var otpExp)) opt.PasswordReset.OtpExpiryMinutes = otpExp;
+
+        var mgDomain = config["AUTH_MAILGUN_DOMAIN"] ?? Environment.GetEnvironmentVariable("AUTH_MAILGUN_DOMAIN");
+        if (!string.IsNullOrEmpty(mgDomain)) opt.PasswordReset.MailgunDomain = mgDomain;
+
+        var mgKey = config["AUTH_MAILGUN_API_KEY"] ?? Environment.GetEnvironmentVariable("AUTH_MAILGUN_API_KEY");
+        if (!string.IsNullOrEmpty(mgKey)) opt.PasswordReset.MailgunApiKey = mgKey;
+
+        var mgFrom = config["AUTH_MAILGUN_FROM"] ?? Environment.GetEnvironmentVariable("AUTH_MAILGUN_FROM");
+        if (!string.IsNullOrEmpty(mgFrom)) opt.PasswordReset.FromAddress = mgFrom;
     }
 }
 

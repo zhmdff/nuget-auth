@@ -62,6 +62,13 @@ public class EnvStartupValidator
                 errors.Add("AUTH_GOOGLE_ENABLED=true but AUTH_GOOGLE_CLIENT_SECRET is not set.");
         }
 
+        // Mailgun (Warning only)
+        if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunDomain))
+            _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Forgot password features will not work.");
+
+        if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunApiKey))
+            _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Forgot password features will not work.");
+
         if (errors.Any())
         {
             var message = string.Join(Environment.NewLine, errors.Select(e => $"  - {e}"));

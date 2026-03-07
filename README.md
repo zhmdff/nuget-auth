@@ -87,6 +87,15 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 
 ## Changes
 
+### 2026-03-08 - Forgot Password & OTP Reset (v2.5.0)
+- Added secure multi-step password reset flow via emailed OTP.
+- Integrated Mailgun as the default email provider.
+- New `IMailSender` and `IPasswordResetOtpRepository` abstractions.
+- Automatic session invalidation (refresh token revocation) on password reset.
+- Consistent "success" responses for security (prevents user enumeration).
+- Handle redirects more gracefully if `returnUrl` is absolute.
+- Fix Swagger 404 by adding middleware in `AddAuthPackage`.
+
 ### 2026-03-07 - Multi-Framework Support & Reliability (v2.4.0)
 - **Multi-targeting**: Package now supports both `net8.0` and `net9.0`. No more `TargetFramework` mismatch errors.
 - **`MapAdminEndpoints` namespace fix**: Moved to `AuthPackage.Web.Extensions` — a single `using` now gives access to all endpoints.

@@ -420,13 +420,45 @@ The test suite covers:
 
 ---
 
-## 9. Common Issues & Troubleshooting
+### Logout
+Simply call `POST /auth/logout`. If using cookies, the server will clear the `auth_refresh` cookie automatically.
 
-| Error | Cause | Fix |
+---
+
+## 📧 Password Reset (OTP)
+The package includes a built-in forgot-password flow powered by **Mailgun**.
+
+### 1. Configure the environment
+Set up your Mailgun credentials in your environment or `.env` file:
+```env
+AUTH_MAILGUN_DOMAIN=your-domain.com
+AUTH_MAILGUN_API_KEY=key-xxxxxxxxxxxxxxxx
+AUTH_MAILGUN_FROM=Auth Service <noreply@your-domain.com>
+AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES=15
+```
+
+### 2. Integration
+Users follow this two-step flow:
+1. **Request Code**: User submits their email to `POST /auth/forgot-password`.
+2. **Reset Password**: User receives a 6-digit code and submits it with their new password to `POST /auth/reset-password`.
+
+### 3. Custom Mail Sender
+If you prefer SendGrid, SES, or SMTP, you can override the default sender by registering your own before calling `AddAuthPackage`:
+```csharp
+services.AddScoped<IMailSender, YourCustomSender>();
+services.AddAuthPackage<ApplicationUser>(builder.Configuration);
+```
+
+---
+
+## 🛠 Troubleshooting
+| Issue | Cause | Resolution |
 | :--- | :--- | :--- |
-| `Unable to create a 'DbContext' of type 'RuntimeType'` | `Microsoft.EntityFrameworkCore.Design` package is missing from your project. | `dotnet add package Microsoft.EntityFrameworkCore.Design` |
-| `'WebApplication' does not contain a definition for 'MapAdminEndpoints'` | Missing `using AuthPackage.Web.Extensions;` or using a version < 2.4.0. | Add `using AuthPackage.Web.Extensions;` at the top of `Program.cs`. |
-| `CS0246: 'ApplicationUser' could not be found` in Migrations | Known EF tooling quirk — generator omits usings for library types. | Manually add `using AuthPackage.Core.Entities;` to the generated `.Designer.cs` file. |
+| `CS1061: 'IServiceCollection' does not contain 'AddOpenApi'` | Framework Mismatch | Ensure your project targets `.NET 9.0` or use `net8.0` with compatible versions. |
+| `MapAdminEndpoints not found` | Missing Namespace | Ensure you have `using AuthPackage.Web.Extensions;` at the top. |
+| `Unable to create DbContext` | Circular Build/Missing Design | Ensure `Microsoft.EntityFrameworkCore.Design` is installed. Check the console for build errors. |
+| `ApplicationUser not found` in Migrations | EF CLI Quirk | Manually add `using AuthPackage.Core.Entities;` to the `.Designer.cs` file. |
+| `Mailgun warnings on startup` | Missing Config | Set `AUTH_MAILGUN_DOMAIN` and `AUTH_MAILGUN_API_KEY` to enable forgot-password features. |
 | `CS1061: 'IServiceCollection' does not contain a definition for 'AddOpenApi'` | Project targets net8.0 but package targets net9.0. | Your project targets an older TFM than the package version. Use `<TargetFramework>net8.0</TargetFramework>` and `Zhmdff.Auth` v2.4.0+ which supports both. |
 | `AUTH_DB_CONNECTION_STRING not found` at design time | The factory can't find your connection string. | Add it to `appsettings.json` or `appsettings.Development.json`. |
 | Migration Errors | DB user lacks `CREATE` permissions. | Grant permissions or run as admin. |

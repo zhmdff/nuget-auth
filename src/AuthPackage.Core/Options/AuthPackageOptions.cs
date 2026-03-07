@@ -15,6 +15,7 @@ public class AuthPackageOptions
     public GoogleOAuthOptions Google { get; set; } = new();
     public RoleOptions Role { get; set; } = new();
     public SecurityHeadersOptions SecurityHeaders { get; set; } = new();
+    public PasswordResetOptions PasswordReset { get; set; } = new();
 
     /// <summary>
     /// Unique project identifier embedded in every JWT.
@@ -174,4 +175,29 @@ public class SecurityHeadersOptions
     /// Set AUTH_SECURITY_HEADERS_CSP to override.
     /// </summary>
     public string ContentSecurityPolicy { get; set; } = "default-src 'self'";
+}
+
+public class PasswordResetOptions
+{
+    /// <summary>
+    /// OTP validity window in minutes (default: 10).
+    /// Set via AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES.
+    /// </summary>
+    public int OtpExpiryMinutes { get; set; } = 10;
+
+    /// <summary>
+    /// Mailgun sending domain — set via AUTH_MAILGUN_DOMAIN.
+    /// </summary>
+    public string MailgunDomain { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Mailgun API key — set via AUTH_MAILGUN_API_KEY.
+    /// </summary>
+    public string MailgunApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Sender "From" address. Defaults to noreply@{MailgunDomain}.
+    /// Set via AUTH_MAILGUN_FROM.
+    /// </summary>
+    public string? FromAddress { get; set; }
 }

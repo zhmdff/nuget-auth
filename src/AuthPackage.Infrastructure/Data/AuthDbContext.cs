@@ -20,6 +20,7 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
     public virtual DbSet<Permission> Permissions { get; set; } = null!;
     public virtual DbSet<RolePermission> RolePermissions { get; set; } = null!;
     public virtual DbSet<UserRole> UserRoles { get; set; } = null!;
+    public virtual DbSet<PasswordResetOtp> PasswordResetOtps { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -121,6 +122,15 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
                   .WithMany(r => r.UserRoles)
                   .HasForeignKey(ur => ur.RoleId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // PasswordResetOtp
+        modelBuilder.Entity<PasswordResetOtp>(entity =>
+        {
+            entity.HasKey(o => o.Id);
+            entity.HasIndex(o => o.UserId);
+            entity.HasIndex(o => o.ExpiresAt);
+            entity.HasIndex(o => new { o.UserId, o.IsUsed, o.ExpiresAt });
         });
     }
 }

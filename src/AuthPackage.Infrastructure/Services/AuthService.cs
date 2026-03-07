@@ -6,6 +6,8 @@ using AuthPackage.Core.Utilities;
 using AuthPackage.Infrastructure.Data;
 using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
 
 namespace AuthPackage.Infrastructure.Services;
 
@@ -22,6 +24,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     private readonly IAuthEventHandler _eventHandler;
     private readonly IPermissionResolver _permissionResolver;
     private readonly IUserClaimsEnricher _claimsEnricher;
+    private readonly IPasswordResetOtpRepository _otpRepository;
+    private readonly IMailSender _mailSender;
     private readonly AuthDbContext<TUser> _context;
     private readonly AuthPackageOptions _options;
 
@@ -37,6 +41,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         IAuthEventHandler eventHandler,
         IPermissionResolver permissionResolver,
         IUserClaimsEnricher claimsEnricher,
+        IPasswordResetOtpRepository otpRepository,
+        IMailSender mailSender,
         AuthDbContext<TUser> context,
         IOptions<AuthPackageOptions> options)
     {
@@ -51,6 +57,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         _eventHandler = eventHandler;
         _permissionResolver = permissionResolver;
         _claimsEnricher = claimsEnricher;
+        _otpRepository = otpRepository;
+        _mailSender = mailSender;
         _context = context;
         _options = options.Value;
     }
@@ -462,4 +470,142 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     {
         return UserDto.FromUser(user, roles);
     }
+
+    public async Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata)
+    {
+        // Always return success to prevent user enumeration
+        var user = await _userRepository.GetByIdentifierAsync(request.Identifier);
+
+        if (user == null || user.IsDeleted || !user.IsActive || string.IsNullOrEmpty(user.Email))
+        {
+            // No audit log — we don't want to leak whether the user exists
+            return new AuthResult { Success = true };
+        }
+
+        // Invalidate any prior unused OTPs
+        await _otpRepository.InvalidateAllForUserAsync(user.Id);
+
+        // Generate 6-digit OTP
+        var rawOtp = GenerateOtp();
+        var otpHash = HashOtp(rawOtp);
+
+        var entry = new PasswordResetOtp
+        {
+            UserId = user.Id,
+            OtpHash = otpHash,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(_options.PasswordReset.OtpExpiryMinutes),
+            IpAddress = metadata.IpAddress
+        };
+
+        await _otpRepository.CreateAsync(entry);
+        await _context.SaveChangesAsync();
+
+        // Send the email
+        var html = BuildOtpEmail(rawOtp, _options.PasswordReset.OtpExpiryMinutes);
+        await _mailSender.SendAsync(user.Email, "Your password reset code", html);
+
+        await _auditLogger.LogAsync("ForgotPassword", true, "User",
+            user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
+
+        return new AuthResult { Success = true };
+    }
+
+    public async Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdentifierAsync(request.Identifier);
+        if (user == null || user.IsDeleted)
+            return new AuthResult { Success = false, ErrorMessage = "Invalid request" };
+
+        var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
+        if (entry == null)
+        {
+            await _auditLogger.LogAsync("ResetPassword", false, "User",
+                user.Id.ToString(), "OTP not found or expired", user.Id, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired" };
+        }
+
+        if (entry.OtpHash != HashOtp(request.Otp))
+        {
+            await _auditLogger.LogAsync("ResetPassword", false, "User",
+                user.Id.ToString(), "Wrong OTP", user.Id, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired" };
+        }
+
+        // Validate new password strength
+        var passwordError = PasswordValidator.Validate(request.NewPassword, _options.Password);
+        if (passwordError != null)
+            return new AuthResult { Success = false, ErrorMessage = passwordError };
+
+        // Mark OTP as used, update password, revoke all sessions
+        entry.IsUsed = true;
+        user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            await _userRepository.UpdateAsync(user);
+            
+            // Revoke all active refresh tokens for this user
+            var activeTokens = await _context.Set<RefreshToken>()
+                .Where(t => t.UserId == user.Id && !t.IsRevoked)
+                .ToListAsync();
+            foreach (var t in activeTokens)
+            {
+                t.IsRevoked = true;
+                t.RevokedAt = DateTime.UtcNow;
+                t.ReplacedByToken = "PASSWORD_RESET";
+            }
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            try { await transaction.RollbackAsync(); } catch { }
+            return new AuthResult { Success = false, ErrorMessage = "Password reset failed: " + ex.Message };
+        }
+
+        await _auditLogger.LogAsync("ResetPassword", true, "User",
+            user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
+        await _eventHandler.OnPasswordChangedAsync(user);
+
+        return new AuthResult { Success = true };
+    }
+
+    // ---- OTP helpers ----
+
+    internal static string GenerateOtp()
+    {
+        // Cryptographically random 6-digit code (000000–999999)
+        using var rng = System.Security.Cryptography.RandomNumberGenerator.Create();
+        var bytes = new byte[4];
+        rng.GetBytes(bytes);
+        var value = BitConverter.ToUInt32(bytes, 0) % 1_000_000;
+        return value.ToString("D6");
+    }
+
+    internal static string HashOtp(string otp)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(otp));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static string BuildOtpEmail(string otp, int expiryMinutes) => $"""
+        <!DOCTYPE html>
+        <html>
+        <body style="font-family:Arial,sans-serif;background:#f4f4f4;padding:40px 0">
+          <div style="max-width:480px;margin:auto;background:#fff;border-radius:8px;padding:32px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+            <h2 style="margin:0 0 8px">Password Reset</h2>
+            <p style="color:#555">Use the code below to reset your password. It expires in <strong>{expiryMinutes} minutes</strong>.</p>
+            <div style="text-align:center;background:#f0f4ff;border-radius:8px;padding:24px;margin:24px 0">
+              <span style="font-size:2.5rem;font-weight:700;letter-spacing:0.4rem;color:#3b5bdb">{otp}</span>
+            </div>
+            <p style="color:#888;font-size:0.85rem">If you did not request this, you can safely ignore this email.</p>
+            <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
+            <small style="color:#aaa">&copy; {DateTime.UtcNow.Year} Zhmdff.Auth</small>
+          </div>
+        </body>
+        </html>
+        """;
 }

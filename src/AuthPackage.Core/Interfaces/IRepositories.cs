@@ -60,6 +60,16 @@ public interface IPermissionRepository
     Task DeleteAsync(Guid id);
 }
 
+public interface IPasswordResetOtpRepository
+{
+    Task CreateAsync(PasswordResetOtp otp);
+    /// <summary>Returns the most recent non-expired, non-used OTP for a user.</summary>
+    Task<PasswordResetOtp?> GetLatestValidByUserIdAsync(Guid userId);
+    /// <summary>Marks all existing OTPs for a user as used (called before issuing a new one).</summary>
+    Task InvalidateAllForUserAsync(Guid userId);
+    Task DeleteExpiredAsync(DateTime before);
+}
+
 public record AuditLogQuery(
     Guid? UserId = null,
     string? ActionType = null,
