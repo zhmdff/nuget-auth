@@ -196,7 +196,16 @@ public static class AuthPackageExtensions
             if (applyMigrationsOnStartup)
             {
                 var db = scope.ServiceProvider.GetRequiredService<AuthDbContext<TUser>>();
-                db.Database.Migrate();
+                try 
+                {
+                    db.Database.Migrate();
+                }
+                catch (Exception ex) when (ex.Message.Contains("does not exist") || ex.Message.Contains("Invalid object name"))
+                {
+                    throw new InvalidOperationException(
+                        "AuthPackage: Database tables are missing. This usually means you haven't generated your project's migrations yet. " +
+                        "Run: 'dotnet ef migrations add InitialCreate --output-dir Migrations' then try again.", ex);
+                }
             }
         }
 

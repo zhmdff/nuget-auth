@@ -110,33 +110,48 @@ app.Run();
 
 ---
 
-## 3. Database Context Bridge
+## 3. Database & Migrations (MANDATORY)
 
-If your application has its own `DbContext` (e.g., `ApplicationDbContext`), you should ensure it inherits from `AuthDbContext<TUser>` or bridge the resolution so the package's internal services can access the user tables.
+Zhmdff.Auth does **not** bundle pre-built migrations. You must generate them in your own project so that EF Core can correctly map your `TUser` type to the database.
 
-### Option A: Inherit from `AuthDbContext`
+### Step 1: Create a Migration Factory
+To use `dotnet ef` CLI tools, create a file named `AuthDbContextFactory.cs` in your backend root. You can inherit from our helper to save time:
+
 ```csharp
-public class ApplicationDbContext : AuthDbContext<User> 
+using AuthPackage.Core.Entities;
+using AuthPackage.Infrastructure.Factories;
+
+public class MyDesignTimeFactory : BaseAuthDbContextFactory<ApplicationUser>
 {
-    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) 
-        : base(options) { }
-    
-    // Your application DbSets...
+    // Default constructor uses "AUTH_DB_CONNECTION_STRING" and "backend" assembly name.
+    // Overide constructor to change defaults.
+    public MyDesignTimeFactory() : base("AUTH_DB_CONNECTION_STRING", "backend") { }
 }
 ```
 
-### Option B: Forward Type Resolution (Recommended)
-If inheritance is not possible, bridge the context resolution in `Program.cs`:
-```csharp
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+### Step 2: Generate Tables
+Run these commands in your backend directory:
 
-// Bridge: ensure internal repositories can resolve AuthDbContext<User>
-builder.Services.AddScoped<AuthDbContext<User>>(
-    p => p.GetRequiredService<ApplicationDbContext>());
+```bash
+# 1. Install Tools
+dotnet tool install --global dotnet-ef
+
+# 2. Add Migrations
+dotnet ef migrations add InitialCreate --output-dir Migrations
+
+# 3. Update DB (or reliance on applyMigrationsOnStartup in UseAuthPackage)
+dotnet ef database update
+```
+
+### Step 3: Fix EF "Missing Usings" Bug
+The `dotnet ef` tool sometimes fails to add the required `using` for your user type in generated files. If you get build errors after running the command above, check your `Migrations/xxx_InitialCreate.Designer.cs` and add:
+```csharp
+using AuthPackage.Core.Entities;
 ```
 
 ---
+
+## 4. Database Context Bridge (Advanced)
 
 ## 4. Google OAuth Implementation
 
