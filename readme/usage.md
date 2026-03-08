@@ -34,6 +34,7 @@ AUTH_DB_CONNECTION_STRING=Host=localhost;Database=AuthDb;Username=postgres;Passw
 # Security
 AUTH_ENV_SECRET=MySecretIntegrityKey
 AUTH_PROJECT_ID=MY_PROJECT_01
+AUTH_FRONTEND_URL=https://myapp.com
 
 # Password Policy
 AUTH_PASSWORD_MIN_LENGTH=8
@@ -155,16 +156,10 @@ dotnet ef migrations add InitialCreate --output-dir Migrations
 dotnet ef database update
 ```
 
-> [!WARNING]
-> **Known EF CLI quirk — missing namespace in generated files**
+> [!TIP]
+> **Automatic Namespace Injection (v2.7.0+)**
 >
-> After `dotnet ef migrations add`, open `Migrations/xxxxxxxx_InitialCreate.Designer.cs`.
-> If you see red squiggles under `ApplicationUser`, add this line at the top:
-> ```csharp
-> using AuthPackage.Core.Entities;
-> ```
-> This is a known EF tooling bug — the generator does not auto-add usings for types
-> coming from referenced library packages.
+> The generator will automatically include `using AuthPackage.Core.Entities;` in the generated `.Designer.cs` and snapshot files. You don't need to manually edit these files anymore.
 
 ### Step 4: Apply Migrations on Startup (Alternative)
 Instead of `dotnet ef database update`, you can apply pending migrations automatically:
@@ -454,13 +449,10 @@ services.AddAuthPackage<ApplicationUser>(builder.Configuration);
 ## 🛠 Troubleshooting
 | Issue | Cause | Resolution |
 | :--- | :--- | :--- |
-| `CS1061: 'IServiceCollection' does not contain 'AddOpenApi'` | Framework Mismatch | Ensure your project targets `.NET 9.0` or use `net8.0` with compatible versions. |
 | `MapAdminEndpoints not found` | Missing Namespace | Ensure you have `using AuthPackage.Web.Extensions;` at the top. |
 | `Unable to create DbContext` | Circular Build/Missing Design | Ensure `Microsoft.EntityFrameworkCore.Design` is installed. Check the console for build errors. |
-| `ApplicationUser not found` in Migrations | EF CLI Quirk | Manually add `using AuthPackage.Core.Entities;` to the `.Designer.cs` file. |
+| `ApplicationUser not found` in Migrations | Package version too old | Upgrade to `v2.7.0+` which includes auto-namespace injection, or manually add the `using` at the top of the generated file. |
 | `Mailgun warnings on startup` | Missing Config | Set `AUTH_MAILGUN_DOMAIN` and `AUTH_MAILGUN_API_KEY` to enable forgot-password features. |
-| `CS1061: 'IServiceCollection' does not contain a definition for 'AddOpenApi'` | Project targets net8.0 but package targets net9.0. | Your project targets an older TFM than the package version. Use `<TargetFramework>net8.0</TargetFramework>` and `Zhmdff.Auth` v2.4.0+ which supports both. |
-| `AUTH_DB_CONNECTION_STRING not found` at design time | The factory can't find your connection string. | Add it to `appsettings.json` or `appsettings.Development.json`. |
 | Migration Errors | DB user lacks `CREATE` permissions. | Grant permissions or run as admin. |
 | `JWT Invalid` | `AUTH_JWT_ISSUER` and `AUTH_JWT_AUDIENCE` mismatch. | Ensure they match between server config and client. |
 | `429 Too Many Requests` | Rate limiter is active. | Ease requests or set `AUTH_RATELIMIT_ENABLED=false` for dev. |

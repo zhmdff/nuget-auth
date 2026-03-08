@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
+    <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>2.6.1</Version>
+    <Version>2.7.0</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -37,18 +37,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Public dependencies that the consumer project will need -->
-    <!-- Version ranges allow the NuGet resolver to pick the right build for net8 or net9 -->
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="[8.0.12,10.0)" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[8.0.12,10.0)" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="[8.0.12,10.0)" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="[8.0.11,10.0)" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.12" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
-    <PackageReference Include="Microsoft.Extensions.Options" Version="[8.0.2,10.0)" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[8.0.2,10.0)" />
-    <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="[7.6.3,9.0)" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="[7.6.3,9.0)" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="[8.0.12,10.0)" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="7.6.3" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.6.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="8.0.12" />
   </ItemGroup>
 
   <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">

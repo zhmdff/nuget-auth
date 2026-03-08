@@ -33,6 +33,7 @@ When an API call fails with `401`, trigger the refresh flow. If refresh also fai
 ### 3. Google OAuth Flow
 -   **Initiate**: Link or redirect to `GET /auth/google?returnUrl=...`
 -   **Completion**: The backend will redirect back to your `returnUrl`. Your app should then call `/auth/refresh` to get the actual `accessToken`.
+-   **Fallback**: If `returnUrl` is missing or invalid, the backend will redirect to the root of `AUTH_FRONTEND_URL` (configured via environment variables), or `/` if not set.
 
 ## 🛡 Security Best Practices
 

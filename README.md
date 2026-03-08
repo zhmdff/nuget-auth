@@ -1,4 +1,4 @@
-# Zhmdff.Auth — Enterprise Authentication for ASP.NET Core 8 & 9
+# Zhmdff.Auth — Enterprise Authentication for ASP.NET Core 8
 
 Zhmdff.Auth is a production-ready, modular authentication library that eliminates at least 40 hours of repetitive identity infrastructure coding. It provides a complete identity system with Dynamic RBAC, Audit Logging, and Enterprise-grade security out of the box.
 
@@ -86,6 +86,12 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 ---
 
 ## Changes
+
+### 2026-03-08 - .NET 8 Consolidation & Migration DX (v2.7.0)
+- **.NET 8 Exclusive**: Removed multi-targeting. Package targets `net8.0` exclusively for zero dependency resolution conflicts.
+- **Auto-Namespace Injection**: `IDesignTimeServices` integration automatically injects `using AuthPackage.Core.Entities;` into EF Core migration files. No more manual edits required after `dotnet ef migrations add`.
+- **Pinned Dependencies**: All internal NuGet dependencies use exact versions (e.g., `8.0.12`) to prevent `NU1605` downgrade warnings.
+- **Frontend Redirect Fallback**: Added `AUTH_FRONTEND_URL` environment variable support for more robust Google OAuth redirects.
 
 ### 2026-03-08 - Forgot Password & OTP Reset (v2.5.0)
 - Added secure multi-step password reset flow via emailed OTP.

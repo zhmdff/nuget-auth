@@ -61,10 +61,11 @@ The package is configured primarily via environment variables. These can be set 
 | `AUTH_EMERGENCY_ACCESS_ENABLED` | `false` | Enable bypass header. |
 | `AUTH_EMERGENCY_ACCESS_KEY` | — | Secret key for `X-Auth-Emergency` header. |
 
-## 🌐 Google OAuth
+## 🌐 Google OAuth & Frontend Routing
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `AUTH_GOOGLE_ENABLED` | `false` | Enable Google Social Login. |
 | `AUTH_GOOGLE_CLIENT_ID` | — | Google Client ID. |
 | `AUTH_GOOGLE_CLIENT_SECRET` | — | Google Client Secret. |
+| `AUTH_FRONTEND_URL` | `/` | Fallback base URL for OAuth redirects if `returnUrl` is missing or invalid. |
