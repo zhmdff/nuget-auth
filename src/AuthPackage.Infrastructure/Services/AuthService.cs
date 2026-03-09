@@ -487,7 +487,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
         // Generate 6-digit OTP
         var rawOtp = GenerateOtp();
-        var otpHash = HashOtp(rawOtp);
+        var otpHash = HashOtp(rawOtp, user.Id.ToString());
 
         var entry = new PasswordResetOtp
         {
@@ -524,7 +524,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired" };
         }
 
-        if (entry.OtpHash != HashOtp(request.Otp))
+        if (entry.OtpHash != HashOtp(request.Otp, user.Id.ToString()))
         {
             await _auditLogger.LogAsync("ResetPassword", false, "User",
                 user.Id.ToString(), "Wrong OTP", user.Id, metadata.IpAddress, metadata.UserAgent);
@@ -584,10 +584,10 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         return value.ToString("D6");
     }
 
-    internal static string HashOtp(string otp)
+    internal static string HashOtp(string otp, string salt)
     {
-        using var sha = System.Security.Cryptography.SHA256.Create();
-        var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(otp));
+        using var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(salt));
+        var bytes = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(otp));
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 

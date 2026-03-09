@@ -61,7 +61,7 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
 
     public virtual async Task<IEnumerable<TUser>> GetAllAsync(int page = 1, int pageSize = 20, string? search = null)
     {
-        var query = _context.Users.Where(u => !u.IsDeleted);
+        var query = _context.Users.AsNoTracking().Where(u => !u.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -81,7 +81,7 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
 
     public virtual async Task<int> CountAsync(string? search = null)
     {
-        var query = _context.Users.Where(u => !u.IsDeleted);
+        var query = _context.Users.AsNoTracking().Where(u => !u.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

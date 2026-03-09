@@ -87,6 +87,10 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 
 ## Changes
 
+### 2026-03-10 - Security & Performance Hardening (v2.7.1)
+- **Security**: Fixed an insecure hashing scheme for OTP reset generation by salting `HashOtp` calls.
+- **Performance**: Added `AsNoTracking` to read instances (`GetAllAsync` and `CountAsync`) within `UserRepository` to avoid Entity Framework Core tracking overhead.
+
 ### 2026-03-08 - .NET 8 Consolidation & Migration DX (v2.7.0)
 - **.NET 8 Exclusive**: Removed multi-targeting. Package targets `net8.0` exclusively for zero dependency resolution conflicts.
 - **Auto-Namespace Injection**: `IDesignTimeServices` integration automatically injects `using AuthPackage.Core.Entities;` into EF Core migration files. No more manual edits required after `dotnet ef migrations add`.

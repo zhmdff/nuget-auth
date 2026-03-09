@@ -33,8 +33,8 @@ public class OtpTests
     [InlineData("999999")]
     public void HashOtp_IsDeterministic(string otp)
     {
-        var hash1 = AuthService<TestUser>.HashOtp(otp);
-        var hash2 = AuthService<TestUser>.HashOtp(otp);
+        var hash1 = AuthService<TestUser>.HashOtp(otp, "salt123");
+        var hash2 = AuthService<TestUser>.HashOtp(otp, "salt123");
         
         Assert.Equal(hash1, hash2);
         Assert.Equal(64, hash1.Length); // SHA-256 hex is 64 chars
@@ -43,8 +43,8 @@ public class OtpTests
     [Fact]
     public void HashOtp_DifferentInputs_ProduceDifferentHashes()
     {
-        var hash1 = AuthService<TestUser>.HashOtp("111111");
-        var hash2 = AuthService<TestUser>.HashOtp("222222");
+        var hash1 = AuthService<TestUser>.HashOtp("111111", "salt123");
+        var hash2 = AuthService<TestUser>.HashOtp("222222", "salt123");
         
         Assert.NotEqual(hash1, hash2);
     }

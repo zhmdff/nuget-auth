@@ -71,7 +71,7 @@ public class AuthServiceResetPasswordTests
         var service = CreateService();
         var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com", PasswordHash = "old" };
         var rawOtp = "123456";
-        var otpHash = AuthService<TestUser>.HashOtp(rawOtp);
+        var otpHash = AuthService<TestUser>.HashOtp(rawOtp, user.Id.ToString());
         var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = otpHash };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync(user.Email)).ReturnsAsync(user);
@@ -131,7 +131,7 @@ public class AuthServiceResetPasswordTests
         var service = CreateService();
         var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com" };
         var rawOtp = "123456";
-        var otpHash = AuthService<TestUser>.HashOtp(rawOtp);
+        var otpHash = AuthService<TestUser>.HashOtp(rawOtp, user.Id.ToString());
         var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = otpHash };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync(user.Email)).ReturnsAsync(user);
