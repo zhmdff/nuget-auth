@@ -1,7 +1,7 @@
+using Zhmdff.Auth;
 using Xunit;
-using AuthPackage.Core.Utilities;
 
-namespace AuthPackage.Tests.Utilities;
+namespace Zhmdff.Auth.Tests.Utilities;
 
 public class IdentifierHelperTests
 {

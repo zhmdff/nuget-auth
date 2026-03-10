@@ -1,8 +1,7 @@
-using AuthPackage.Core.Entities;
-using AuthPackage.Infrastructure.Services;
+using Zhmdff.Auth;
 using Xunit;
 
-namespace AuthPackage.Tests.Services;
+namespace Zhmdff.Auth.Tests.Services;
 
 public class TestUser : BaseAuthUser { }
 

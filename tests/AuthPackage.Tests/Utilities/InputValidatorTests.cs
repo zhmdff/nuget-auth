@@ -1,8 +1,7 @@
+using Zhmdff.Auth;
 using Xunit;
-using AuthPackage.Core.Utilities;
-using AuthPackage.Core.Interfaces;
 
-namespace AuthPackage.Tests.Utilities;
+namespace Zhmdff.Auth.Tests.Utilities;
 
 public class InputValidatorTests
 {

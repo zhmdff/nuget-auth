@@ -1,0 +1,73 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Zhmdff.Auth;
+
+public abstract class BaseAuthUser
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    [Required]
+    [MaxLength(500)]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PasswordHash { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public bool IsActive { get; set; } = true;
+
+    public bool IsDeleted { get; set; } = false;
+
+    public DateTime? LastLoginAt { get; set; }
+
+    public int FailedLoginAttempts { get; set; } = 0;
+
+    public DateTime? LockoutEnd { get; set; }
+
+    [MaxLength(256)]
+    public string? Email { get; set; }
+
+    [MaxLength(256)]
+    public string? NormalizedEmail { get; set; }
+
+    [MaxLength(256)]
+    public string? UserName { get; set; }
+
+    [MaxLength(256)]
+    public string? NormalizedUserName { get; set; }
+
+    [MaxLength(20)]
+    public string? PhoneNumber { get; set; }
+
+    [MaxLength(25)]
+    public string? NormalizedPhoneNumber { get; set; }
+
+    [MaxLength(100)]
+    public string? FullName { get; set; }
+
+    // Verification flags
+    public bool EmailConfirmed { get; set; } = false;
+    public bool PhoneNumberConfirmed { get; set; } = false;
+
+    // 2FA
+    public bool TwoFactorEnabled { get; set; } = false;
+
+    [MaxLength(256)]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? TwoFactorSecret { get; set; }
+
+    [MaxLength(50)]
+    public string? SocialProvider { get; set; }
+
+    [MaxLength(256)]
+    public string? SocialProviderId { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public virtual ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
+}
+
+public class ApplicationUser : BaseAuthUser
+{
+}

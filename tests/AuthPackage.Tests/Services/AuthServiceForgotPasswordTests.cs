@@ -1,15 +1,10 @@
-using AuthPackage.Core.DTOs;
-using AuthPackage.Core.Entities;
-using AuthPackage.Core.Interfaces;
-using AuthPackage.Core.Options;
-using AuthPackage.Infrastructure.Data;
-using AuthPackage.Infrastructure.Services;
+using Zhmdff.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
-namespace AuthPackage.Tests.Services;
+namespace Zhmdff.Auth.Tests.Services;
 
 public class AuthServiceForgotPasswordTests
 {
@@ -94,7 +89,7 @@ public class AuthServiceForgotPasswordTests
     {
         // Arrange
         var service = CreateService();
-        _userRepo.Setup(r => r.GetByIdentifierAsync("missing@example.com")).ReturnsAsync((TestUser)null);
+        _userRepo.Setup(r => r.GetByIdentifierAsync("missing@example.com")).ReturnsAsync((TestUser?)null);
 
         var request = new ForgotPasswordRequest("missing@example.com");
         var meta = new RequestMetadata("127.0.0.1", "test");

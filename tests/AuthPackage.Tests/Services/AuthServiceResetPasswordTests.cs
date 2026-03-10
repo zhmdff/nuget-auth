@@ -1,15 +1,11 @@
-using AuthPackage.Core.Entities;
-using AuthPackage.Core.Interfaces;
-using AuthPackage.Core.Options;
-using AuthPackage.Infrastructure.Data;
-using AuthPackage.Infrastructure.Services;
+using Zhmdff.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
-namespace AuthPackage.Tests.Services;
+namespace Zhmdff.Auth.Tests.Services;
 
 public class AuthServiceResetPasswordTests
 {

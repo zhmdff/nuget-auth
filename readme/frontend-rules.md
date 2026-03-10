@@ -41,13 +41,12 @@ When an API call fails with `401`, trigger the refresh flow. If refresh also fai
 -   **No Sensitive Logging**: Never log the `accessToken` or `refreshToken` to the console.
 -   **Soft Deletion**: When users are "deleted" in the admin panel, the frontend should treat them as non-existent (they will be unable to log in).
 
-## 🎭 Role Handling (v2.1.0+)
-The package supports both single-role and multi-role configurations.
--   **Primary Role**: Always available as `user.role` (string).
--   **All Roles**: Available as `user.roles` (array of strings).
-The frontend should decode the JWT (ground truth) and merge it with the user data provided by the API.
+## 🎭 Role Handling (v3.0.0+)
+The package consolidated role handling into a unified list.
+-   **User Roles**: Available as `user.roles` (array of strings).
+-   **JWT Integration**: Roles are included as standard `role` claims. Use a library like `jwt-decode` to extract them for client-side permission checks.
 
 ## 🧩 TypeScript Integration
 If using the companion NPM package `@zhmdff/auth-react`:
--   `User` interface includes both `role: string` and `roles: string[]`.
--   `AuthContext` handles automatic role synchronization and token decoding.
+-   `User` interface includes `roles: string[]`.
+-   `AuthContext` provides helper methods like `hasRole(roleName)` and `hasPermission(permissionName)` for easy integration.

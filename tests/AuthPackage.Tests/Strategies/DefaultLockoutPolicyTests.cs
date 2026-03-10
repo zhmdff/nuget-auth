@@ -1,11 +1,9 @@
-using Xunit;
-using AuthPackage.Core.Entities;
-using AuthPackage.Core.Options;
-using AuthPackage.Infrastructure.Strategies;
+using Zhmdff.Auth;
 using Microsoft.Extensions.Options;
 using Moq;
+using Xunit;
 
-namespace AuthPackage.Tests.Strategies;
+namespace Zhmdff.Auth.Tests.Strategies;
 
 public class DefaultLockoutPolicyTests
 {

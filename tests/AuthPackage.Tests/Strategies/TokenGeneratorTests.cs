@@ -1,12 +1,10 @@
-using Xunit;
-using AuthPackage.Infrastructure.Strategies;
-using AuthPackage.Core.Options;
-using AuthPackage.Core.Entities;
+using Zhmdff.Auth;
 using Microsoft.Extensions.Options;
 using Moq;
 using System.Security.Claims;
+using Xunit;
 
-namespace AuthPackage.Tests.Strategies;
+namespace Zhmdff.Auth.Tests.Strategies;
 
 public class TokenGeneratorTests
 {
