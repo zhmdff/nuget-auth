@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>3.0.1</Version>
+    <Version>3.1.2</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -22,6 +22,9 @@
     <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
     <PackageOutputPath>..\..\dist</PackageOutputPath>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
     <!-- Bundle sub-projects into one NuGet package -->
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
@@ -32,21 +35,25 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" />
-    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
+    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.12">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
     <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="7.6.3" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.6.3" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="8.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="8.0.12" />
   </ItemGroup>
 
   <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">

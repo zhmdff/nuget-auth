@@ -1,9 +1,7 @@
-
-
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Zhmdff.Auth;
 
@@ -23,6 +21,9 @@ public class TokenCleanupService<TUser> : BackgroundService where TUser : BaseAu
     {
         _logger.LogInformation("Token Cleanup Service started");
 
+        var options = _serviceProvider.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
+        var interval = TimeSpan.FromHours(options.RefreshToken.TokenCleanupIntervalHours);
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -40,7 +41,7 @@ public class TokenCleanupService<TUser> : BackgroundService where TUser : BaseAu
                 _logger.LogError(ex, "Error occurred while cleaning up expired tokens");
             }
 
-            await Task.Delay(_interval, stoppingToken);
+            await Task.Delay(interval, stoppingToken);
         }
     }
 }

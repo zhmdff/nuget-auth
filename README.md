@@ -37,8 +37,9 @@ Detailed guides for every aspect of the package:
 *   **Database Agnostic**: Switch between **PostgreSQL** and **SQL Server** via environment variables.
 *   **Google OAuth**: First-class social login via Google.
 *   **Emergency Access**: "Break-glass" system for SuperAdmin access via secure headers.
-*   **Audit Trail**: Immutable logs of every action, registration to permission changes.
+*   **Audit Trail**: Immutable logs of every action, from registration to permission changes.
 *   **Strongly-Typed Responses**: All auth responses use `UserDto` for type safety.
+*   **Optional Password-Reset Flow**: Enable or disable the password reset feature via a simple configuration flag.
 
 ---
 
@@ -89,6 +90,13 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 ---
 
 ## Changes
+
+### 2026-03-11 - Documentation Hardening (v3.1.3)
+- **Implementation DX**: Added mandatory notice for `Microsoft.EntityFrameworkCore.Design` in startup projects to prevent common migration errors.
+
+### 2026-03-11 - Documentation and Analysis (v3.0.1)
+- **Comprehensive Analysis**: Generated a detailed report on security, performance, and scalability.
+- **Documentation Update**: Updated all README files to be more accurate and comprehensive.
 
 ### 2026-03-10 - Namespace Unification & Architecture Consolidation (v3.0.0)
 - **Namespace Unification**: Renamed all projects and namespaces to standardized `Zhmdff.Auth`.

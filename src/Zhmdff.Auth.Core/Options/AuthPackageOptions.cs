@@ -25,6 +25,10 @@ public class AuthPackageOptions
             config["AUTH_REFRESH_TOKEN_EXP_DAYS"] ?? Environment.GetEnvironmentVariable("AUTH_REFRESH_TOKEN_EXP_DAYS"),
             out var rtDays)) opt.RefreshToken.ExpiryDays = rtDays;
 
+        if (int.TryParse(
+            config["AUTH_TOKEN_CLEANUP_INTERVAL_HOURS"] ?? Environment.GetEnvironmentVariable("AUTH_TOKEN_CLEANUP_INTERVAL_HOURS"),
+            out var cleanupHours)) opt.RefreshToken.TokenCleanupIntervalHours = cleanupHours;
+
         // Database
         var dbProvider = config["AUTH_DB_PROVIDER"] ?? Environment.GetEnvironmentVariable("AUTH_DB_PROVIDER");
         if (!string.IsNullOrEmpty(dbProvider)) opt.Database.Provider = dbProvider;
@@ -108,6 +112,10 @@ public class AuthPackageOptions
         var allowMultipleRoles = config["AUTH_ROLE_ALLOW_MULTIPLE"] ?? Environment.GetEnvironmentVariable("AUTH_ROLE_ALLOW_MULTIPLE");
         if (!string.IsNullOrEmpty(allowMultipleRoles) && bool.TryParse(allowMultipleRoles, out var allowMultiple))
             opt.Role.AllowMultipleRoles = allowMultiple;
+
+        var enablePermissionCaching = config["AUTH_PERMISSION_CACHING_ENABLED"] ?? Environment.GetEnvironmentVariable("AUTH_PERMISSION_CACHING_ENABLED");
+        if (!string.IsNullOrEmpty(enablePermissionCaching) && bool.TryParse(enablePermissionCaching, out var cacheEnabled))
+            opt.Role.EnablePermissionCaching = cacheEnabled;
 
         // Lockout Options
         if (int.TryParse(
@@ -274,6 +282,9 @@ public class RefreshTokenOptions
     /// <summary>AUTH_REFRESH_TOKEN_EXP_DAYS</summary>
     public int ExpiryDays { get; set; } = 7;
     public bool RotateTokens { get; set; } = true;
+
+    /// <summary>AUTH_TOKEN_CLEANUP_INTERVAL_HOURS (default: 24)</summary>
+    public int TokenCleanupIntervalHours { get; set; } = 24;
 }
 
 public class LockoutOptions
@@ -352,6 +363,12 @@ public class RoleOptions
     /// If false (default), users can only have one role. Assigning a new role will remove existing ones.
     /// </summary>
     public bool AllowMultipleRoles { get; set; } = false;
+
+    /// <summary>
+    /// AUTH_PERMISSION_CACHING_ENABLED
+    /// If true, user permissions and roles are cached in memory.
+    /// </summary>
+    public bool EnablePermissionCaching { get; set; } = false;
 }
 
 public class SecurityHeadersOptions

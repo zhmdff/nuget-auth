@@ -13,7 +13,8 @@ public static class AdminEndpoints
     /// Maps /admin/* endpoints. All routes require authentication.
     /// SuperAdmin bypasses permission checks automatically via IPermissionResolver.
     /// </summary>
-    public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapAdminEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
+        where TUser : BaseAuthUser, new()
     {
         var group = endpoints.MapGroup("/admin")
             .RequireAuthorization();

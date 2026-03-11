@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Zhmdff.Auth.Tests.Services;
 
@@ -22,6 +23,7 @@ public class AuthServiceResetPasswordTests
     private readonly Mock<IUserClaimsEnricher> _enricher = new();
     private readonly Mock<IPasswordResetOtpRepository> _otpRepo = new();
     private readonly Mock<IMailSender> _mail = new();
+    private readonly Mock<IMemoryCache> _cache = new();
     private readonly AuthDbContext<TestUser> _context;
     private readonly IOptions<AuthPackageOptions> _options;
 
@@ -54,10 +56,11 @@ public class AuthServiceResetPasswordTests
             _events.Object,
             _permResolver.Object,
             _enricher.Object,
-            _otpRepo.Object,
-            _mail.Object,
             _context,
-            _options);
+            _options,
+            _cache.Object,
+            _otpRepo.Object,
+            _mail.Object);
     }
 
     [Fact]

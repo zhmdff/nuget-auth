@@ -1,9 +1,10 @@
-
 using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using Microsoft.Extensions.Caching.Memory;
+using System.Collections.Generic;
 
 namespace Zhmdff.Auth;
 
@@ -24,6 +25,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     private readonly IMailSender _mailSender;
     private readonly AuthDbContext<TUser> _context;
     private readonly AuthPackageOptions _options;
+    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
 
     public AuthService(
         IUserRepository<TUser> userRepository,
@@ -37,9 +39,11 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         IAuthEventHandler eventHandler,
         IPermissionResolver permissionResolver,
         IUserClaimsEnricher claimsEnricher,
-        IServiceProvider serviceProvider,
         AuthDbContext<TUser> context,
-        IOptions<AuthPackageOptions> options)
+        IOptions<AuthPackageOptions> options,
+        Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
+        IPasswordResetOtpRepository? otpRepository = null,
+        IMailSender? mailSender = null)
     {
         _userRepository = userRepository;
         _tokenRepository = tokenRepository;
@@ -52,10 +56,11 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         _eventHandler = eventHandler;
         _permissionResolver = permissionResolver;
         _claimsEnricher = claimsEnricher;
-        _otpRepository = (IPasswordResetOtpRepository?)serviceProvider.GetService(typeof(IPasswordResetOtpRepository))!;
-        _mailSender = (IMailSender?)serviceProvider.GetService(typeof(IMailSender))!;
+        _otpRepository = otpRepository!;
+        _mailSender = mailSender!;
         _context = context;
         _options = options.Value;
+        _cache = cache;
     }
 
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
@@ -267,11 +272,33 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     {
         user.LastLoginAt = DateTime.UtcNow;
 
-        var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+        List<string> roles;
+        List<string> permissions;
+
+        if (_options.Role.EnablePermissionCaching)
+        {
+            var cacheKey = $"auth_cache_{user.Id}";
+            if (!_cache.TryGetValue(cacheKey, out object? cachedObj) || cachedObj is not (List<string> cachedRoles, List<string> cachedPermissions))
+            {
+                roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+                permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
+                _cache.Set(cacheKey, (roles, permissions), TimeSpan.FromMinutes(10));
+            }
+            else
+            {
+                roles = cachedRoles;
+                permissions = cachedPermissions;
+            }
+        }
+        else
+        {
+            roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
+            permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
+        }
+
         if (!_options.Role.AllowMultipleRoles && roles.Count > 1) 
             roles = roles.Take(1).ToList();
 
-        var permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
         var extraClaims = await _claimsEnricher.EnrichAsync(user);
 
         var tokenFamily = Guid.NewGuid().ToString();
@@ -504,40 +531,41 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             return new AuthResult { Success = false, ErrorMessage = msg };
         }
 
-        // Always return success to prevent user enumeration
         var user = await _userRepository.GetByIdentifierAsync(request.Identifier);
+        
+        // AUDIT LOGGING: Always log the attempt to prevent timing attacks
+        bool userExists = user != null && !user.IsDeleted && user.IsActive && !string.IsNullOrEmpty(user.Email);
+        string? logDetails = userExists ? "Password reset initiated." : "Password reset attempt for unknown or inactive user.";
+        
+        await _auditLogger.LogAsync("ForgotPassword", true, "User", 
+            user?.Id.ToString(), logDetails, user?.Id, metadata.IpAddress, metadata.UserAgent);
 
-        if (user == null || user.IsDeleted || !user.IsActive || string.IsNullOrEmpty(user.Email))
+        if (userExists)
         {
-            // No audit log — we don't want to leak whether the user exists
-            return new AuthResult { Success = true };
+            // Invalidate any prior unused OTPs
+            await _otpRepository.InvalidateAllForUserAsync(user!.Id);
+
+            // Generate 6-digit numeric OTP
+            var rawOtp = GenerateOtp(6);
+            var otpHash = HashOtp(rawOtp, user.Id.ToString());
+
+            var entry = new PasswordResetOtp
+            {
+                UserId = user.Id,
+                OtpHash = otpHash,
+                ExpiresAt = DateTime.UtcNow.AddMinutes(_options.PasswordReset.OtpExpiryMinutes),
+                IpAddress = metadata.IpAddress
+            };
+
+            await _otpRepository.CreateAsync(entry);
+            await _context.SaveChangesAsync();
+
+            // Send the email
+            var html = BuildOtpEmail(rawOtp, _options.PasswordReset.OtpExpiryMinutes);
+            await _mailSender.SendAsync(user.Email!, "Your password reset code", html);
         }
 
-        // Invalidate any prior unused OTPs
-        await _otpRepository.InvalidateAllForUserAsync(user.Id);
-
-        // Generate 6-digit OTP
-        var rawOtp = GenerateOtp();
-        var otpHash = HashOtp(rawOtp, user.Id.ToString());
-
-        var entry = new PasswordResetOtp
-        {
-            UserId = user.Id,
-            OtpHash = otpHash,
-            ExpiresAt = DateTime.UtcNow.AddMinutes(_options.PasswordReset.OtpExpiryMinutes),
-            IpAddress = metadata.IpAddress
-        };
-
-        await _otpRepository.CreateAsync(entry);
-        await _context.SaveChangesAsync();
-
-        // Send the email
-        var html = BuildOtpEmail(rawOtp, _options.PasswordReset.OtpExpiryMinutes);
-        await _mailSender.SendAsync(user.Email, "Your password reset code", html);
-
-        await _auditLogger.LogAsync("ForgotPassword", true, "User",
-            user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
-
+        // Always return success to prevent user enumeration
         return new AuthResult { Success = true };
     }
 
@@ -615,14 +643,20 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
     // ---- OTP helpers ----
 
-    internal static string GenerateOtp()
+    internal static string GenerateOtp(int length = 6)
     {
-        // Cryptographically random 6-digit code (000000–999999)
-        using var rng = System.Security.Cryptography.RandomNumberGenerator.Create();
-        var bytes = new byte[4];
-        rng.GetBytes(bytes);
-        var value = BitConverter.ToUInt32(bytes, 0) % 1_000_000;
-        return value.ToString("D6");
+        const string chars = "0123456789";
+        var data = new byte[length];
+        using (var crypto = RandomNumberGenerator.Create())
+        {
+            crypto.GetBytes(data);
+        }
+        var result = new StringBuilder(length);
+        foreach (byte b in data)
+        {
+            result.Append(chars[b % chars.Length]);
+        }
+        return result.ToString();
     }
 
     internal static string HashOtp(string otp, string salt)
@@ -640,7 +674,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             <h2 style="margin:0 0 8px">Password Reset</h2>
             <p style="color:#555">Use the code below to reset your password. It expires in <strong>{expiryMinutes} minutes</strong>.</p>
             <div style="text-align:center;background:#f0f4ff;border-radius:8px;padding:24px;margin:24px 0">
-              <span style="font-size:2.5rem;font-weight:700;letter-spacing:0.4rem;color:#3b5bdb">{otp}</span>
+              <span style="font-size:1.5rem;font-weight:700;letter-spacing:0.2rem;color:#3b5bdb">{otp}</span>
             </div>
             <p style="color:#888;font-size:0.85rem">If you did not request this, you can safely ignore this email.</p>
             <hr style="border:none;border-top:1px solid #eee;margin:24px 0">

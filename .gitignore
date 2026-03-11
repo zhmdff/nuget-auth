@@ -6,6 +6,9 @@
 *.user
 *.userosscache
 *.sln.docstates
+GEMINI-ANALYSIS.md
+GEMINI.md
+tests/logs/
 
 # Build results
 [Dd]ebug/

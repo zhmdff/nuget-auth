@@ -46,15 +46,15 @@ The `TokenCleanupService` is a background worker bundled in this project.
 You can override any repository by inheriting and re-registering:
 
 ```csharp
-public class MyUserRepository : UserRepository<ApplicationUser> {
-    public override async Task<ApplicationUser> CreateAsync(ApplicationUser user) {
+public class MyUserRepository : UserRepository<ZhmdffAuthUser> {
+    public override async Task<ZhmdffAuthUser> CreateAsync(ZhmdffAuthUser user) {
         // Custom creation logic (e.g., set default avatar)
         return await base.CreateAsync(user);
     }
 }
 
 // In Program.cs
-builder.Services.AddScoped<IUserRepository<ApplicationUser>, MyUserRepository>();
+builder.Services.AddScoped<IUserRepository<ZhmdffAuthUser>, MyUserRepository>();
 ```
 
 ---

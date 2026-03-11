@@ -37,7 +37,7 @@ Primary authentication endpoint.
 - **Payload**:
   ```json
   {
-    "identifier": "user@example.com", 
+    "identifier": "user@example.com",
     "password": "StrongPassword123!"
   }
   ```
@@ -49,7 +49,7 @@ Refreshes the access token using a refresh token.
 - **Response**: `AuthResult` with new `AccessToken`.
 
 ### `POST /auth/logout`
-Revokes the current refresh token and clears cookies.
+Revokes the current refresh token and its entire family, and clears cookies.
 - **Auth Required**: No (but typically called by authenticated users).
 
 ### `POST /auth/change-password`

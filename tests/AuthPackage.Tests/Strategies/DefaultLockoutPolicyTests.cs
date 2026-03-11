@@ -22,7 +22,7 @@ public class DefaultLockoutPolicyTests
         return new DefaultLockoutPolicy(mock.Object);
     }
 
-    private static ApplicationUser CreateUser() => new()
+    private static ZhmdffAuthUser CreateUser() => new()
     {
         Id = Guid.NewGuid(),
         FailedLoginAttempts = 0,

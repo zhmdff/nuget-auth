@@ -36,6 +36,7 @@ public static class AuthExtensions
         configureOptions?.Invoke(rawOptions);
 
         services.AddSingleton<EnvStartupValidator>();
+        services.AddMemoryCache();
 
         services.AddDbContext<AuthDbContext<TUser>>(db =>
         {
@@ -272,70 +273,19 @@ public static class AuthExtensions
         var authGroup = endpoints.MapGroup("/auth").RequireAuthorization();
 
         // Register
-        group.MapPost("/register", async (RegisterRequest request, IAuthService<TUser> authService, HttpContext context) =>
-        {
-            var result = await authService.RegisterAsync(request, GetMetadata(context), context.User);
-            return result.Success ? Results.Ok(result) : Results.BadRequest(result);
-        });
+        group.MapPost("/register", HandleRegister<TUser>);
 
         // Login
-        group.MapPost("/login", async (LoginRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
-        {
-            var result = await authService.LoginAsync(request, GetMetadata(context));
-            if (!result.Success) return Results.BadRequest(result);
-
-            if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-                AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
-
-            return Results.Ok(result);
-        });
+        group.MapPost("/login", HandleLogin<TUser>);
 
         // Refresh
-        group.MapPost("/refresh", async (IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
-        {
-            string? refreshToken = null;
-            if (opt.Value.Cookie.UseCookies)
-                context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
-
-            if (string.IsNullOrEmpty(refreshToken))
-            {
-                try { var body = await context.Request.ReadFromJsonAsync<RefreshRequest>(); refreshToken = body?.RefreshToken; } catch { }
-            }
-
-            if (string.IsNullOrEmpty(refreshToken)) return Results.BadRequest(new { error = "Refresh token missing" });
-
-            var result = await authService.RefreshTokenAsync(refreshToken, GetMetadata(context));
-            if (!result.Success) return Results.BadRequest(result);
-
-            if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-                AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
-
-            return Results.Ok(result);
-        });
+        group.MapPost("/refresh", HandleRefresh<TUser>);
 
         // Logout
-        group.MapPost("/logout", async (IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
-        {
-            string? refreshToken = null;
-            if (opt.Value.Cookie.UseCookies)
-            {
-                context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
-                context.Response.Cookies.Delete(opt.Value.Cookie.CookieName);
-            }
-
-            if (!string.IsNullOrEmpty(refreshToken)) await authService.LogoutAsync(refreshToken);
-            return Results.Ok();
-        });
+        group.MapPost("/logout", HandleLogout<TUser>);
 
         // Change Password
-        authGroup.MapPost("/change-password", async (ChangePasswordRequest request, IAuthService<TUser> authService, HttpContext context) =>
-        {
-            var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
-
-            var result = await authService.ChangePasswordAsync(guid, request.CurrentPassword, request.NewPassword, GetMetadata(context));
-            return result.Success ? Results.Ok() : Results.BadRequest(new { error = result.ErrorMessage });
-        });
+        authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
 
         // Google flow
         if (options.Google.Enabled)
@@ -343,27 +293,7 @@ public static class AuthExtensions
             group.MapGet("/google", (string? returnUrl) => 
                 Results.Challenge(new AuthenticationProperties { RedirectUri = "/auth/google-callback" + (returnUrl != null ? "?returnUrl=" + returnUrl : "") }, new[] { "Google" }));
 
-            group.MapGet("/google-callback", async (HttpContext context, IAuthService<TUser> authService, IOptions<AuthPackageOptions> opt, string? returnUrl) =>
-            {
-                var result = await context.AuthenticateAsync("External");
-                if (!result.Succeeded) return GoogleRedirect(returnUrl, "google_auth_failed", opt.Value);
-
-                var email = result.Principal?.FindFirstValue(ClaimTypes.Email);
-                var sub   = result.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-                var name  = result.Principal?.FindFirstValue(ClaimTypes.Name);
-
-                if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub)) return GoogleRedirect(returnUrl, "missing_claims", opt.Value);
-
-                await context.SignOutAsync("External");
-                var authResult = await authService.SocialLoginAsync("Google", sub, email, name, GetMetadata(context));
-
-                if (!authResult.Success) return GoogleRedirect(returnUrl, "login_failed", opt.Value);
-
-                if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
-                    AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
-
-                return Results.Redirect(GetFinalRedirectUrl(returnUrl, opt.Value));
-            });
+            group.MapGet("/google-callback", HandleGoogleCallback<TUser>);
         }
 
         // Pass Reset
@@ -372,14 +302,106 @@ public static class AuthExtensions
             group.MapPost("/forgot-password", async (ForgotPasswordRequest request, IAuthService<TUser> authService, HttpContext context) =>
                 Results.Ok(await authService.ForgotPasswordAsync(request, GetMetadata(context))));
 
-            group.MapPost("/reset-password", async (ResetPasswordRequest request, IAuthService<TUser> authService, HttpContext context) =>
-            {
-                var result = await authService.ResetPasswordAsync(request, GetMetadata(context));
-                return result.Success ? Results.Ok(result) : Results.BadRequest(result);
-            });
+            group.MapPost("/reset-password", HandleResetPassword<TUser>);
         }
 
         return endpoints;
+    }
+
+    private static async Task<IResult> HandleRegister<TUser>(RegisterRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.RegisterAsync(request, GetMetadata(context), context.User);
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleLogin<TUser>(LoginRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.LoginAsync(request, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleRefresh<TUser>(IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        string? refreshToken = null;
+        if (opt.Value.Cookie.UseCookies)
+            context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
+
+        if (string.IsNullOrEmpty(refreshToken))
+        {
+            try { var body = await context.Request.ReadFromJsonAsync<RefreshRequest>(); refreshToken = body?.RefreshToken; } catch { }
+        }
+
+        if (string.IsNullOrEmpty(refreshToken)) return Results.BadRequest(new { error = "Refresh token missing" });
+
+        var result = await authService.RefreshTokenAsync(refreshToken, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleLogout<TUser>(IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        string? refreshToken = null;
+        if (opt.Value.Cookie.UseCookies)
+        {
+            context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
+            context.Response.Cookies.Delete(opt.Value.Cookie.CookieName);
+        }
+
+        if (!string.IsNullOrEmpty(refreshToken)) await authService.LogoutAsync(refreshToken);
+        return Results.Ok();
+    }
+
+    private static async Task<IResult> HandleChangePassword<TUser>(ChangePasswordRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.ChangePasswordAsync(guid, request.CurrentPassword, request.NewPassword, GetMetadata(context));
+        return result.Success ? Results.Ok() : Results.BadRequest(new { error = result.ErrorMessage });
+    }
+
+    private static async Task<IResult> HandleGoogleCallback<TUser>(HttpContext context, IAuthService<TUser> authService, IOptions<AuthPackageOptions> opt, string? returnUrl)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await context.AuthenticateAsync("External");
+        if (!result.Succeeded) return GoogleRedirect(returnUrl, "google_auth_failed", opt.Value);
+
+        var email = result.Principal?.FindFirstValue(ClaimTypes.Email);
+        var sub   = result.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        var name  = result.Principal?.FindFirstValue(ClaimTypes.Name);
+
+        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub)) return GoogleRedirect(returnUrl, "missing_claims", opt.Value);
+
+        await context.SignOutAsync("External");
+        var authResult = await authService.SocialLoginAsync("Google", sub, email, name, GetMetadata(context));
+
+        if (!authResult.Success) return GoogleRedirect(returnUrl, "login_failed", opt.Value);
+
+        if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+
+        return Results.Redirect(GetFinalRedirectUrl(returnUrl, opt.Value));
+    }
+
+    private static async Task<IResult> HandleResetPassword<TUser>(ResetPasswordRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.ResetPasswordAsync(request, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 
     private static RequestMetadata GetMetadata(HttpContext context) =>

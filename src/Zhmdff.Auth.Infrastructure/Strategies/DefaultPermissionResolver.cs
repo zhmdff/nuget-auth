@@ -1,7 +1,3 @@
-
-
-
-
 namespace Zhmdff.Auth;
 
 public class DefaultPermissionResolver : IPermissionResolver

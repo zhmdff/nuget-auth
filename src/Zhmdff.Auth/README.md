@@ -29,6 +29,15 @@ graph TD
     DI -->|Wires| Middleware[Auth Middleware]
 ```
 
+### User Integration
+```csharp
+builder.Services.AddAuthPackage<ZhmdffAuthUser>(builder.Configuration);
+// ...
+app.UseAuthPackage<ZhmdffAuthUser>();
+app.MapAuthEndpoints<ZhmdffAuthUser>();
+app.MapAdminEndpoints<ZhmdffAuthUser>();
+```
+
 ---
 
 ## 📦 Features

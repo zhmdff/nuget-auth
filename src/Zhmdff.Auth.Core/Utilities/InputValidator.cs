@@ -15,6 +15,12 @@ public static class InputValidator
     /// Validates the given object using DataAnnotations.
     /// Returns null if valid; otherwise returns a dictionary of field → error messages.
     /// </summary>
+    public static bool IsValidEmail(string email) =>
+        new EmailAddressAttribute().IsValid(email);
+
+    public static bool IsValidUsername(string username) =>
+        !string.IsNullOrWhiteSpace(username) && username.Length >= 3 && username.All(char.IsLetterOrDigit);
+
     public static Dictionary<string, string[]>? Validate<T>(T obj) where T : notnull
     {
         var context = new ValidationContext(obj);

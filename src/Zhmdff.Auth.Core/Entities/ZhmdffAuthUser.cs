@@ -68,6 +68,6 @@ public abstract class BaseAuthUser
     public virtual ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
 }
 
-public class ApplicationUser : BaseAuthUser
+public class ZhmdffAuthUser : BaseAuthUser
 {
 }

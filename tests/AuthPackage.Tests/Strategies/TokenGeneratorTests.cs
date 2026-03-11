@@ -23,7 +23,7 @@ public class TokenGeneratorTests
     {
         _options.Jwt.SecretKey = "too-short";
         var generator = new TokenGenerator(_mockOptions.Object);
-        var user = new ApplicationUser { Id = Guid.NewGuid(), Email = "test@example.com" };
+        var user = new ZhmdffAuthUser { Id = Guid.NewGuid(), Email = "test@example.com" };
 
         var ex = Assert.Throws<InvalidOperationException>(() => 
             generator.GenerateAccessToken(user, new[] { "User" }, Enumerable.Empty<string>()));
@@ -40,7 +40,7 @@ public class TokenGeneratorTests
         _options.Jwt.Audience = "test";
         
         var generator = new TokenGenerator(_mockOptions.Object);
-        var user = new ApplicationUser { Id = Guid.NewGuid(), Email = "test@example.com" };
+        var user = new ZhmdffAuthUser { Id = Guid.NewGuid(), Email = "test@example.com" };
 
         var token = generator.GenerateAccessToken(user, new[] { "User" }, Enumerable.Empty<string>());
         

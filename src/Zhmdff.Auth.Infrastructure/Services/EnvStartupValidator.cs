@@ -74,10 +74,24 @@ public class EnvStartupValidator
             var message = string.Join(Environment.NewLine, errors.Select(e => $"  - {e}"));
             _logger.LogCritical("[EnvValidator] Application startup failed due to missing required configuration:{NewLine}{Errors}",
                 Environment.NewLine, message);
+
+            // Skip throwing if we are in design-time (migrations)
+            if (IsDesignTime())
+            {
+                _logger.LogWarning("[EnvValidator] Skipping exception throw because we are in Design-Time (Migrations).");
+                return;
+            }
+
             throw new InvalidOperationException(
                 $"AuthPackage startup validation failed:{Environment.NewLine}{message}");
         }
 
         _logger.LogInformation("[EnvValidator] All required environment variables are present.");
+    }
+
+    private static bool IsDesignTime()
+    {
+        var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+        return assemblies.Any(a => a.FullName?.Contains("Microsoft.EntityFrameworkCore.Design") == true);
     }
 }

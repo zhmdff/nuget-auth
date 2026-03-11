@@ -6,13 +6,14 @@
 var builder = WebApplication.CreateBuilder(args);
 
 // Registers Core, Infrastructure, and Security components
-builder.Services.AddAuthPackage<ApplicationUser>(builder.Configuration);
+builder.Services.AddAuthPackage<ZhmdffAuthUser>(builder.Configuration);
 
 var app = builder.Build();
 
 // Wires up Middleware and Routes
-app.UseAuthPackage<ApplicationUser>(); 
-app.MapAuthEndpoints<ApplicationUser>();
+app.UseAuthPackage<ZhmdffAuthUser>(); 
+app.MapAuthEndpoints<ZhmdffAuthUser>();
+app.MapAdminEndpoints<ZhmdffAuthUser>();
 
 app.Run();
 ```
@@ -49,7 +50,7 @@ The Web project defaults to high-security cookie settings for Refresh Tokens:
 
 Override via options:
 ```csharp
-services.AddAuthPackage<ApplicationUser>(config, opt => {
+services.AddAuthPackage<ZhmdffAuthUser>(config, opt => {
     opt.Cookie.CookieName = "my_app_session";
     opt.Cookie.SameSite = "Lax"; // Useful for cross-domain frontends
 });

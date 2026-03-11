@@ -29,11 +29,11 @@ public class ApplicationUser : BaseAuthUser
 
 ---
 
-## 3. Database & Migrations setup
-Zhmdff.Auth handles the `DbContext` internally, but because EF CLI has bugs when discovering generic classes, you must create a concrete DbContext in your codebase.
+## 3. Database & Migrations Setup
+Zhmdff.Auth handles the `DbContext` internally, but due to limitations in the EF Core CLI with generic types, you must create a concrete `DbContext` in your own application.
 
 ### Create a Concrete Context
-In your project root, create a class that inherits from `AuthDbContext<TUser>`.
+In your project, create a new class that inherits from `AuthDbContext<TUser>`, where `TUser` is your custom user class.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +41,8 @@ using Zhmdff.Auth;
 
 namespace YourProject.Data;
 
-// Important: Alias your ApplicationUser if it conflicts with the library!
+// Important: If your user class is also named ApplicationUser, you may need to use an alias
+// to avoid conflicts with the library's internal types.
 using MyUser = YourProject.Models.ApplicationUser;
 
 public class AppDbContext : AuthDbContext<MyUser>
@@ -50,18 +51,20 @@ public class AppDbContext : AuthDbContext<MyUser>
 }
 ```
 
-Remember to explicitly register this context *before* `AddAuthPackage`:
+Remember to explicitly register this context *before* calling `AddAuthPackage`:
 ```csharp
 builder.Services.AddDbContext<AuthDbContext<MyUser>, AppDbContext>(opt => {
-    opt.UseSqlServer(builder.Configuration["AUTH_DB_CONNECTION_STRING"], 
+    // Make sure to use the correct provider (UseNpgsql or UseSqlServer)
+    opt.UseSqlServer(builder.Configuration["AUTH_DB_CONNECTION_STRING"],
         x => x.MigrationsAssembly("YourProjectAssemblyName"));
 });
 ```
 
 ### Initial Migration
-Since the package is external, you must generate the initial tables in your own project passing the explicitly named context:
+Since the package is external, you must generate the initial database schema in your own project.
+
 ```bash
-dotnet ef migrations add InitialAuth --context AppDbContext --output-dir Data/Migrations
+dotnet ef migrations add InitialAuthSchema --context AppDbContext --output-dir Data/Migrations
 dotnet ef database update --context AppDbContext
 ```
 
@@ -71,8 +74,8 @@ dotnet ef database update --context AppDbContext
 The package includes **built-in CORS support**. You do not need to configure CORS manually in your `Program.cs` unless you have very specific requirements outside of Authentication.
 
 *   **Default Behavior**: If `AUTH_FRONTEND_URL` is set, it is automatically added to the allowed origins.
-*   **Multiple Origins**: Use `AUTH_CORS_ALLOWED_ORIGINS` (comma-separated).
-*   **Usage**: The middleware is automatically injected when you call `app.UseAuthPackage<TUser>()`.
+*   **Multiple Origins**: Use `AUTH_CORS_ALLOWED_ORIGINS` (a comma-separated string).
+*   **Usage**: The CORS middleware is automatically injected when you call `app.UseAuthPackage<TUser>()`.
 
 ---
 
@@ -82,10 +85,10 @@ Order is critical in ASP.NET Core. Ensure your `Program.cs` follows this sequenc
 ```csharp
 var app = builder.Build();
 
-// 1. Auth & CORS (Injected by package)
+// 1. Auth & CORS (Injected by the package)
 app.UseAuthPackage<ApplicationUser>();
 
-// 2. Standard ASP.NET middlewares
+// 2. Standard ASP.NET Core authentication and authorization middlewares
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -97,17 +100,17 @@ app.MapAdminEndpoints();
 ---
 
 ## 6. Required Configuration Checklist
-Ensure these are set in your `.env` or `appsettings.json` before starting the app:
+Ensure these environment variables are set in your `.env` file or `appsettings.json` before starting the application:
 
-- [ ] `AUTH_JWT_SECRET`: Minimum 32 characters.
-- [ ] `AUTH_DB_CONNECTION_STRING`: Valid connection string.
+- [ ] `AUTH_JWT_SECRET`: A long, random string (minimum 32 characters).
+- [ ] `AUTH_DB_CONNECTION_STRING`: A valid connection string to your database.
 - [ ] `AUTH_DB_PROVIDER`: `postgres` or `mssql`.
-- [ ] `AUTH_ENV_SECRET`: Integrity key for your environment.
-- [ ] `AUTH_FRONTEND_URL`: Used for CORS and OAuth redirects.
+- [ ] `AUTH_ENV_SECRET`: An integrity key for your environment.
+- [ ] `AUTH_FRONTEND_URL`: The base URL of your frontend application.
 
 ---
 
 ## 7. Troubleshooting Common Issues
-*   **Missing Table Errors**: Ensure you ran `dotnet ef database update`.
-*   **CORS Blocked**: Check `AUTH_CORS_ALLOWED_ORIGINS` includes your frontend port (e.g., `http://localhost:3000`).
-*   **Namespace Errors**: Always ensure `using Zhmdff.Auth;` is present.
+*   **"Table not found" errors**: Ensure you have run `dotnet ef database update`.
+*   **CORS errors**: Check that `AUTH_CORS_ALLOWED_ORIGINS` includes the correct origin for your frontend application (e.g., `http://localhost:3000`).
+*   **Namespace errors**: Always ensure `using Zhmdff.Auth;` is present at the top of your `Program.cs`.

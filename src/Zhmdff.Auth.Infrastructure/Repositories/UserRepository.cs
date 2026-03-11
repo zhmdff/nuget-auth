@@ -1,7 +1,3 @@
-
-
-
-
 using Microsoft.EntityFrameworkCore;
 
 namespace Zhmdff.Auth;
@@ -20,6 +16,7 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
         return await _context.Users
             .Include(u => u.UserRoles)
             .ThenInclude(ur => ur.Role)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Id == id);
     }
 
@@ -65,11 +62,11 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToUpperInvariant();
+            var s = $"%{search.Trim().ToLowerInvariant()}%";
             query = query.Where(u =>
-                (u.NormalizedEmail != null && u.NormalizedEmail.Contains(s)) ||
-                (u.NormalizedUserName != null && u.NormalizedUserName.Contains(s)) ||
-                (u.FullName != null && u.FullName.ToUpper().Contains(s)));
+                (u.NormalizedEmail != null && EF.Functions.Like(u.NormalizedEmail.ToLower(), s)) ||
+                (u.NormalizedUserName != null && EF.Functions.Like(u.NormalizedUserName.ToLower(), s)) ||
+                (u.FullName != null && EF.Functions.Like(u.FullName.ToLower(), s)));
         }
 
         return await query
@@ -85,11 +82,11 @@ public class UserRepository<TUser> : IUserRepository<TUser> where TUser : BaseAu
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToUpperInvariant();
+            var s = $"%{search.Trim().ToLowerInvariant()}%";
             query = query.Where(u =>
-                (u.NormalizedEmail != null && u.NormalizedEmail.Contains(s)) ||
-                (u.NormalizedUserName != null && u.NormalizedUserName.Contains(s)) ||
-                (u.FullName != null && u.FullName.ToUpper().Contains(s)));
+                (u.NormalizedEmail != null && EF.Functions.Like(u.NormalizedEmail.ToLower(), s)) ||
+                (u.NormalizedUserName != null && EF.Functions.Like(u.NormalizedUserName.ToLower(), s)) ||
+                (u.FullName != null && EF.Functions.Like(u.FullName.ToLower(), s)));
         }
 
         return await query.CountAsync();

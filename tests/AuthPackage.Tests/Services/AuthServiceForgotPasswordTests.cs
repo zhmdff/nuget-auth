@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Zhmdff.Auth.Tests.Services;
 
@@ -21,6 +22,7 @@ public class AuthServiceForgotPasswordTests
     private readonly Mock<IUserClaimsEnricher> _enricher = new();
     private readonly Mock<IPasswordResetOtpRepository> _otpRepo = new();
     private readonly Mock<IMailSender> _mail = new();
+    private readonly Mock<IMemoryCache> _cache = new();
     private readonly AuthDbContext<TestUser> _context;
     private readonly IOptions<AuthPackageOptions> _options;
 
@@ -56,10 +58,11 @@ public class AuthServiceForgotPasswordTests
             _events.Object,
             _permResolver.Object,
             _enricher.Object,
-            _otpRepo.Object,
-            _mail.Object,
             _context,
-            _options);
+            _options,
+            _cache.Object,
+            _otpRepo.Object,
+            _mail.Object);
     }
 
     [Fact]
@@ -81,7 +84,7 @@ public class AuthServiceForgotPasswordTests
         _otpRepo.Verify(r => r.InvalidateAllForUserAsync(user.Id), Times.Once);
         _otpRepo.Verify(r => r.CreateAsync(It.Is<PasswordResetOtp>(o => o.UserId == user.Id)), Times.Once);
         _mail.Verify(m => m.SendAsync(user.Email, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
-        _audit.Verify(a => a.LogAsync("ForgotPassword", true, "User", user.Id.ToString(), null, user.Id, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        _audit.Verify(a => a.LogAsync("ForgotPassword", true, "User", user.Id.ToString(), "Password reset initiated.", user.Id, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
     }
 
     [Fact]
