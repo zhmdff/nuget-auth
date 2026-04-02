@@ -25,3 +25,5 @@ because logging isn't their responsibility anymore.
 public static readonly Guid EmergencyAccessUserId = new
 This makes the intent explicit and eliminates the collision risk
 with Guid.Empty.
+
+Important note: update readme files after changes and note what users that use previous version of this package should change in their code after updating it.
