@@ -199,6 +199,21 @@ public class AuthPackageOptions
         var corsAllowAny = config["AUTH_CORS_ALLOW_ANY_ORIGIN"] ?? Environment.GetEnvironmentVariable("AUTH_CORS_ALLOW_ANY_ORIGIN");
         if (!string.IsNullOrEmpty(corsAllowAny) && bool.TryParse(corsAllowAny, out var anyOrig))
             opt.Cors.AllowAnyOrigin = anyOrig;
+
+        // Cookie Options
+        var cookieName = config["AUTH_COOKIE_NAME"] ?? Environment.GetEnvironmentVariable("AUTH_COOKIE_NAME");
+        if (!string.IsNullOrEmpty(cookieName)) opt.Cookie.CookieName = cookieName;
+
+        var cookieHttpOnly = config["AUTH_COOKIE_HTTP_ONLY"] ?? Environment.GetEnvironmentVariable("AUTH_COOKIE_HTTP_ONLY");
+        if (!string.IsNullOrEmpty(cookieHttpOnly) && bool.TryParse(cookieHttpOnly, out var httpOnly))
+            opt.Cookie.HttpOnly = httpOnly;
+
+        var cookieSecure = config["AUTH_COOKIE_SECURE"] ?? Environment.GetEnvironmentVariable("AUTH_COOKIE_SECURE");
+        if (!string.IsNullOrEmpty(cookieSecure) && bool.TryParse(cookieSecure, out var secure))
+            opt.Cookie.Secure = secure;
+
+        var cookieSameSite = config["AUTH_COOKIE_SAME_SITE"] ?? Environment.GetEnvironmentVariable("AUTH_COOKIE_SAME_SITE");
+        if (!string.IsNullOrEmpty(cookieSameSite)) opt.Cookie.SameSite = cookieSameSite;
     }
 
     public JwtOptions Jwt { get; set; } = new();
