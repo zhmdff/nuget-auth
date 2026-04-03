@@ -38,10 +38,19 @@ Always try `/auth/refresh` first. If it succeeds, the user is already logged in 
 ### 2. Handling 401 Unauthorized
 When an API call fails with a `401 Unauthorized` status, you should trigger the refresh flow. If the refresh also fails (e.g., the refresh token has expired or been revoked), you should redirect the user to the login page.
 
-### 3. Google OAuth Flow
+### 3. Google OAuth Flow (v3.2.0+)
 -   **Initiate**: Link or redirect to `GET /auth/google?returnUrl=...`
 -   **Completion**: The backend will redirect back to your `returnUrl`. Your app should then call `/auth/refresh` to get the actual `accessToken`.
--   **Fallback**: If `returnUrl` is missing or invalid, the backend will redirect to the root of `AUTH_FRONTEND_URL` (configured via environment variables), or `/` if not set.
+-   **Note**: The internal callback URL has changed to `/auth/google/callback`.
+
+### 4. Two-Factor Authentication (TOTP)
+If a user has 2FA enabled, the standard login flow changes:
+1.  `POST /auth/login` returns `{ "success": true, "requiresTwoFactor": true }` without tokens.
+2.  The frontend must prompt for a 6-digit TOTP code.
+3.  Call `POST /auth/mfa/verify` with `{ "userId": "...", "code": "..." }` to receive the final tokens.
+
+## 🧹 Session Cleanup (v3.2.0+)
+When using the `@zhmdff/auth-react` package, you can provide an `onLogout` callback to the `AuthProvider`. This is automatically triggered when a session ends (manual logout or refresh failure), allowing you to clear local caches like Apollo or TanStack Query.
 
 ## 🛡 Security Best Practices
 
