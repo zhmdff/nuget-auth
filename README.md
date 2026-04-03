@@ -89,7 +89,26 @@ Zhmdff.Auth is built on `TryAdd`. Register your implementations **before** `AddA
 
 ---
 
+## 🛠 Migration Guide (v3.2.0)
+
+### ⚠️ Breaking Changes
+*   **Emergency Access**: `EmergencyAccessUserId` is now a fixed, non-zero GUID (`99999999-9999-9999-9999-999999999999`). If your code checked for `Guid.Empty` to identify emergency access, update it to use `BaseAuthUser.EmergencyAccessUserId`.
+*   **Social Auth URLs**: The Google callback URL has changed from `/auth/google-callback` to `/auth/google/callback` to support the new generalized provider system.
+
+### 🆕 New Integration Requirements
+*   **2FA Handling**: The `AuthResult` returned by `LoginAsync` and `SocialLoginAsync` now includes a `RequiresTwoFactor` flag. If `true`, the client must prompt for a TOTP code and call `/auth/mfa/verify`.
+
+---
+
 ## Changes
+
+### 2026-04-03 - Security & Extensibility Update (v3.2.0)
+- **TOTP 2FA**: Implemented TOTP-based Two-Factor Authentication using `Otp.NET`.
+- **Pluggable Social Auth**: Introduced `I0AuthProvider` interface for adding custom OAuth providers without modifying core code.
+- **SMTP & Gmail Support**: Added built-in support for standard SMTP and pre-configured Gmail mailing via `MailKit`.
+- **Automated Audit Logging**: Implemented `AuthServiceLoggingDecorator` to ensure all auth events are logged automatically.
+- **Emergency Access Fix**: Replaced `Guid.Empty` with a dedicated `EmergencyAccessUserId` constant to prevent collision risks.
+- **C# Integration Tests**: Ported integration tests to C# using `WebApplicationFactory` for better maintainability.
 
 ### 2026-03-11 - Documentation Hardening (v3.1.3)
 - **Implementation DX**: Added mandatory notice for `Microsoft.EntityFrameworkCore.Design` in startup projects to prevent common migration errors.

@@ -34,3 +34,5 @@ app.MapAdminEndpoints<ZhmdffAuthUser>();
 app.MapGet("/", () => "Zhmdff.Auth Sample Host is Running!");
 
 app.Run();
+
+public partial class Program { }

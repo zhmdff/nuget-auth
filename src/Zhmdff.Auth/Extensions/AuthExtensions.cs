@@ -87,21 +87,40 @@ public static class AuthExtensions
             {
                 services.TryAddScoped<IMailSender, BrevoMailSender>();
             }
+            else if (rawOptions.PasswordReset.MailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase))
+            {
+                services.TryAddScoped<IMailSender, SmtpMailSender>();
+            }
+            else if (rawOptions.PasswordReset.MailProvider.Equals("gmail", StringComparison.OrdinalIgnoreCase))
+            {
+                services.TryAddScoped<IMailSender, GmailSmtpMailSender>();
+            }
             else
             {
                 services.TryAddScoped<IMailSender, MailgunMailSender>();
             }
         }
 
-        services.TryAddScoped<IAuthService<TUser>, AuthService<TUser>>();
+        services.AddScoped<AuthService<TUser>>();
+        services.TryAddScoped<IAuthService<TUser>>(sp => 
+        {
+            var inner = sp.GetRequiredService<AuthService<TUser>>();
+            var logger = sp.GetRequiredService<IAuditLogger>();
+            return new AuthServiceLoggingDecorator<TUser>(inner, logger);
+        });
         services.TryAddScoped<IAdminService, AdminService<TUser>>();
+
+        if (rawOptions.Google.Enabled)
+        {
+            services.AddScoped<I0AuthProvider, GoogleAuthProvider>();
+        }
 
         services.AddHostedService<TokenCleanupService<TUser>>();
 
         if (rawOptions.SuperAdmin.CreateIfNotExists)
             services.AddHostedService<SuperAdminSeeder<TUser>>();
 
-        var authBuilder = services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddCookie("External", opt => 
             {
                 opt.Cookie.Name = "auth_social_temp";
@@ -131,17 +150,6 @@ public static class AuthExtensions
                     }
                 };
             });
-
-        if (rawOptions.Google.Enabled)
-        {
-            authBuilder.AddGoogle(opt =>
-            {
-                opt.ClientId = rawOptions.Google.ClientId;
-                opt.ClientSecret = rawOptions.Google.ClientSecret;
-                opt.SignInScheme = "External";
-                opt.CallbackPath = "/signin-google";
-            });
-        }
 
         services.AddAuthorization(opt =>
         {
@@ -287,13 +295,32 @@ public static class AuthExtensions
         // Change Password
         authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
 
-        // Google flow
-        if (options.Google.Enabled)
+        // Social Providers
+        var socialProviders = endpoints.ServiceProvider.GetServices<I0AuthProvider>();
+        foreach (var provider in socialProviders)
         {
-            group.MapGet("/google", (string? returnUrl) => 
-                Results.Challenge(new AuthenticationProperties { RedirectUri = "/auth/google-callback" + (returnUrl != null ? "?returnUrl=" + returnUrl : "") }, new[] { "Google" }));
+            group.MapGet($"/{provider.ProviderName.ToLowerInvariant()}", (string? returnUrl) => 
+                Results.Redirect(provider.GetAuthorizationUrl(returnUrl ?? "")));
 
-            group.MapGet("/google-callback", HandleGoogleCallback<TUser>);
+            group.MapGet($"/{provider.ProviderName.ToLowerInvariant()}/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+            {
+                try
+                {
+                    var socialUser = await provider.ExchangeCodeAsync(code);
+                    var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context));
+
+                    if (!authResult.Success) return GoogleRedirect(state, "login_failed", opt.Value);
+
+                    if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                        AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+
+                    return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
+                }
+                catch (Exception ex)
+                {
+                    return GoogleRedirect(state, "social_auth_error", opt.Value);
+                }
+            });
         }
 
         // Pass Reset
@@ -305,7 +332,33 @@ public static class AuthExtensions
             group.MapPost("/reset-password", HandleResetPassword<TUser>);
         }
 
+        // 2FA
+        authGroup.MapPost("/mfa/setup", HandleMfaSetup<TUser>);
+        group.MapPost("/mfa/verify", HandleMfaVerify<TUser>);
+
         return endpoints;
+    }
+
+    private static async Task<IResult> HandleMfaSetup<TUser>(IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.SetupTwoFactorAsync(guid, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleMfaVerify<TUser>(MfaVerifyRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.VerifyTwoFactorAsync(request.UserId, request.Code, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
     }
 
     private static async Task<IResult> HandleRegister<TUser>(RegisterRequest request, IAuthService<TUser> authService, HttpContext context)
@@ -372,29 +425,6 @@ public static class AuthExtensions
 
         var result = await authService.ChangePasswordAsync(guid, request.CurrentPassword, request.NewPassword, GetMetadata(context));
         return result.Success ? Results.Ok() : Results.BadRequest(new { error = result.ErrorMessage });
-    }
-
-    private static async Task<IResult> HandleGoogleCallback<TUser>(HttpContext context, IAuthService<TUser> authService, IOptions<AuthPackageOptions> opt, string? returnUrl)
-        where TUser : BaseAuthUser, new()
-    {
-        var result = await context.AuthenticateAsync("External");
-        if (!result.Succeeded) return GoogleRedirect(returnUrl, "google_auth_failed", opt.Value);
-
-        var email = result.Principal?.FindFirstValue(ClaimTypes.Email);
-        var sub   = result.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-        var name  = result.Principal?.FindFirstValue(ClaimTypes.Name);
-
-        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub)) return GoogleRedirect(returnUrl, "missing_claims", opt.Value);
-
-        await context.SignOutAsync("External");
-        var authResult = await authService.SocialLoginAsync("Google", sub, email, name, GetMetadata(context));
-
-        if (!authResult.Success) return GoogleRedirect(returnUrl, "login_failed", opt.Value);
-
-        if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
-            AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
-
-        return Results.Redirect(GetFinalRedirectUrl(returnUrl, opt.Value));
     }
 
     private static async Task<IResult> HandleResetPassword<TUser>(ResetPasswordRequest request, IAuthService<TUser> authService, HttpContext context)

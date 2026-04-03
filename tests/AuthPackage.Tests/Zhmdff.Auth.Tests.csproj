@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
@@ -20,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" />
     <ProjectReference Include="..\..\src\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Zhmdff.Auth\Zhmdff.Auth.csproj" />
+    <ProjectReference Include="..\..\src\Zhmdff.Auth.Sample\Zhmdff.Auth.Sample.csproj" />
   </ItemGroup>
 
 </Project>

@@ -38,6 +38,25 @@ Generates the core session.
 Swaps the Refresh Token.
 *   **Mechanism**: Reads from `auth_refresh` cookie (if enabled) or request body.
 
+### `POST /auth/mfa/setup`
+Initiates TOTP 2FA setup. Requires an authenticated session. Returns a shared secret and QR code URI.
+
+### `POST /auth/mfa/verify`
+Finalizes 2FA setup OR completes login if 2FA was required.
+
+---
+
+## 🌐 Pluggable Social Auth
+
+Register custom providers before `AddAuthPackage`:
+
+```csharp
+builder.Services.AddScoped<I0AuthProvider, MyCustomProvider>();
+builder.Services.AddAuthPackage<ZhmdffAuthUser>(builder.Configuration);
+```
+
+The mapper will automatically expose `GET /auth/{provider_name}` and `GET /auth/{provider_name}/callback`.
+
 ---
 
 ## 🍪 Secure Cookie Policy

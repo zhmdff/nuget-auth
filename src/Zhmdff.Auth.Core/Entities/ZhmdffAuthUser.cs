@@ -4,6 +4,8 @@ namespace Zhmdff.Auth;
 
 public abstract class BaseAuthUser
 {
+    public static readonly Guid EmergencyAccessUserId = new Guid("99999999-9999-9999-9999-999999999999");
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     [Required]

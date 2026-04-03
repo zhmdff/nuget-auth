@@ -72,6 +72,22 @@ Completes the password reset using the emailed OTP.
   }
   ```
 
+### `POST /auth/mfa/setup`
+Initiates TOTP 2FA setup for the authenticated user.
+- **Auth Required**: **Yes**
+- **Response**: `TwoFactorSetupResult` containing `sharedKey` and `qrCodeUri`.
+
+### `POST /auth/mfa/verify`
+Verifies a TOTP code and completes login if 2FA was required.
+- **Payload**:
+  ```json
+  {
+    "userId": "guid",
+    "code": "123456"
+  }
+  ```
+- **Response**: `AuthResult` with tokens on success.
+
 ### `GET /auth/google`
 Initiates Google OAuth flow.
 - **Query Params**: `?returnUrl=...` (Optional)

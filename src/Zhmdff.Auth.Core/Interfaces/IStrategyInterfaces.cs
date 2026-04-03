@@ -61,6 +61,21 @@ public interface IUserClaimsEnricher
     Task<IEnumerable<Claim>> EnrichAsync(BaseAuthUser user);
 }
 
+public interface I0AuthProvider
+{
+    string ProviderName { get; }
+    string GetAuthorizationUrl(string state);
+    Task<SocialUserInfo> ExchangeCodeAsync(string code);
+}
+
+public class SocialUserInfo
+{
+    public string Provider { get; set; } = string.Empty;
+    public string ProviderUserId { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? FullName { get; set; }
+}
+
 public interface IAdminService
 {
     // Users

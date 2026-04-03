@@ -66,6 +66,14 @@ public record ResetPasswordRequest(
     [property: MaxLength(128, ErrorMessage = "NewPassword cannot exceed 128 characters.")]
     string NewPassword);
 
+public record MfaVerifyRequest(
+    [property: Required(ErrorMessage = "UserId is required.")]
+    Guid UserId,
+
+    [property: Required(ErrorMessage = "Code is required.")]
+    [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
+    string Code);
+
 // --- Admin Requests ---
 
 public record SetUserStatusRequest(bool IsActive);

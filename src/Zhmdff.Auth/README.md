@@ -48,6 +48,12 @@ app.MapAdminEndpoints<ZhmdffAuthUser>();
 ### 2. Auto-Mapped Endpoints
 `MapAuthEndpoints` and `MapAdminEndpoints` mount all necessary logic directly into your app without requiring manual controller creation.
 
+### 3. TOTP 2FA Integration
+`Zhmdff.Auth` now exposes `/auth/mfa/setup` and `/auth/mfa/verify` endpoints for seamless Two-Factor Authentication.
+
+### 4. Pluggable Social Auth
+The new `I0AuthProvider` system allows developers to register custom social authentication providers that are automatically picked up by the endpoint mapper.
+
 ---
 
 ## 📄 License

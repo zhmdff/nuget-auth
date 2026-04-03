@@ -59,8 +59,8 @@ public class AuthServiceResetPasswordTests
             _context,
             _options,
             _cache.Object,
-            _otpRepo.Object,
-            _mail.Object);
+            new[] { _otpRepo.Object },
+            new[] { _mail.Object });
     }
 
     [Fact]

@@ -88,11 +88,16 @@ These settings are essential for the overall behavior of the package.
 | Environment Variable | Code Property | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `AUTH_PASSWORD_RESET_ENABLED` | `PasswordReset.Enabled` | `true` | A master toggle for the entire forgot/reset password flow. |
-| `AUTH_MAIL_PROVIDER` | `PasswordReset.MailProvider`| `"mailgun"`| The email service provider. Can be `mailgun` or `brevo`. |
+| `AUTH_MAIL_PROVIDER` | `PasswordReset.MailProvider`| `"mailgun"`| The email service provider. Can be `mailgun`, `brevo`, `smtp`, or `gmail`. |
 | `AUTH_BREVO_API_KEY` | `PasswordReset.BrevoApiKey` | `""` | Your API Key for Brevo. |
+| `AUTH_SMTP_HOST` | `PasswordReset.Smtp.Host` | `""` | SMTP Server host. |
+| `AUTH_SMTP_PORT` | `PasswordReset.Smtp.Port` | `587` | SMTP Server port. |
+| `AUTH_SMTP_USER` | `PasswordReset.Smtp.Username` | `""` | SMTP Username. |
+| `AUTH_SMTP_PASSWORD` | `PasswordReset.Smtp.Password` | `""` | SMTP Password. |
+| `AUTH_SMTP_USE_SSL` | `PasswordReset.Smtp.UseSsl` | `true` | Use SSL/TLS for SMTP. |
 | `AUTH_MAILGUN_DOMAIN` | `PasswordReset.MailgunDomain`| `""` | Your sending domain for Mailgun. |
 | `AUTH_MAILGUN_API_KEY` | `PasswordReset.MailgunApiKey`| `""` | Your Private API Key for Mailgun. |
-| `AUTH_MAILGUN_FROM` | `PasswordReset.FromAddress` | `null` | The "From" display name and email address. Defaults to `noreply@your-domain.com`. |
+| `AUTH_MAILGUN_FROM` | `PasswordReset.FromAddress` | `null` | The "From" display name and email address. |
 | `AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES`| `PasswordReset.OtpExpiryMinutes`| `10` | The validity window for a one-time password. |
 
 ---
@@ -104,6 +109,7 @@ These settings are essential for the overall behavior of the package.
 | `AUTH_GOOGLE_ENABLED` | `Google.Enabled` | `false` | Enable or disable the Google OAuth authentication scheme. |
 | `AUTH_GOOGLE_CLIENT_ID` | `Google.ClientId` | `""` | Your Google Cloud Console Client ID. |
 | `AUTH_GOOGLE_CLIENT_SECRET` | `Google.ClientSecret` | `""` | Your Google Cloud Console Client Secret. |
+| `AUTH_GOOGLE_REDIRECT_URI` | `Google.RedirectUri` | `null` | Optional override for the Google redirect URI. |
 
 ---
 

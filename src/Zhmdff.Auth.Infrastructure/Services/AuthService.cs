@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Microsoft.Extensions.Caching.Memory;
 using System.Collections.Generic;
+using OtpNet;
 
 namespace Zhmdff.Auth;
 
@@ -42,8 +43,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         AuthDbContext<TUser> context,
         IOptions<AuthPackageOptions> options,
         Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
-        IPasswordResetOtpRepository? otpRepository = null,
-        IMailSender? mailSender = null)
+        IEnumerable<IPasswordResetOtpRepository> otpRepositories,
+        IEnumerable<IMailSender> mailSenders)
     {
         _userRepository = userRepository;
         _tokenRepository = tokenRepository;
@@ -56,8 +57,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         _eventHandler = eventHandler;
         _permissionResolver = permissionResolver;
         _claimsEnricher = claimsEnricher;
-        _otpRepository = otpRepository!;
-        _mailSender = mailSender!;
+        _otpRepository = otpRepositories.FirstOrDefault()!;
+        _mailSender = mailSenders.FirstOrDefault()!;
         _context = context;
         _options = options.Value;
         _cache = cache;
@@ -216,6 +217,17 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
 
         _lockoutPolicy.ResetAttempts(user);
+
+        if (user.TwoFactorEnabled)
+        {
+            return new AuthResult 
+            { 
+                Success = true, 
+                RequiresTwoFactor = true, 
+                User = SanitizeUser(user, null) 
+            };
+        }
+
         return await ProcessLoginAsync(user, metadata, "Login");
     }
 
@@ -264,6 +276,16 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
         if (user.IsDeleted)
             return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
+
+        if (user.TwoFactorEnabled)
+        {
+            return new AuthResult 
+            { 
+                Success = true, 
+                RequiresTwoFactor = true, 
+                User = SanitizeUser(user, null) 
+            };
+        }
 
         return await ProcessLoginAsync(user, metadata, "SocialLogin");
     }
@@ -479,7 +501,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         // Create a synthetic emergency user for token generation
         var emergencyUser = new TUser
         {
-            Id = Guid.Empty,
+            Id = BaseAuthUser.EmergencyAccessUserId,
             UserName = "__emergency__",
             FullName = "Emergency Access"
         };
@@ -683,4 +705,63 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         </body>
         </html>
         """;
+
+    public async Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+            return new TwoFactorSetupResult { Success = false, ErrorMessage = "User not found" };
+
+        var secretBytes = KeyGeneration.GenerateRandomKey(20);
+        var secretBase32 = Base32Encoding.ToString(secretBytes);
+
+        user.TwoFactorSecret = secretBase32;
+        await _userRepository.UpdateAsync(user);
+        await _context.SaveChangesAsync();
+
+        var issuer = _options.Jwt.Issuer ?? "Zhmdff.Auth";
+        var account = user.Email ?? user.UserName ?? user.Id.ToString();
+        var qrCodeUri = $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(account)}?secret={secretBase32}&issuer={Uri.EscapeDataString(issuer)}";
+
+        await _auditLogger.LogAsync("TwoFactorSetup", true, "User",
+            userId.ToString(), "2FA setup initiated", userId, metadata.IpAddress, metadata.UserAgent);
+
+        return new TwoFactorSetupResult
+        {
+            Success = true,
+            SharedKey = secretBase32,
+            QrCodeUri = qrCodeUri
+        };
+    }
+
+    public async Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+            return new AuthResult { Success = false, ErrorMessage = "User not found" };
+
+        if (string.IsNullOrEmpty(user.TwoFactorSecret))
+            return new AuthResult { Success = false, ErrorMessage = "Two-factor authentication is not set up for this user" };
+
+        var totp = new Totp(Base32Encoding.ToBytes(user.TwoFactorSecret));
+        if (totp.VerifyTotp(code, out long timeStepMatched))
+        {
+            if (!user.TwoFactorEnabled)
+            {
+                user.TwoFactorEnabled = true;
+                await _userRepository.UpdateAsync(user);
+                await _context.SaveChangesAsync();
+            }
+
+            await _auditLogger.LogAsync("TwoFactorVerify", true, "User",
+                userId.ToString(), "2FA verification successful", userId, metadata.IpAddress, metadata.UserAgent);
+
+            return await ProcessLoginAsync(user, metadata, "TwoFactorLogin");
+        }
+
+        await _auditLogger.LogAsync("TwoFactorVerify", false, "User",
+            userId.ToString(), "Invalid 2FA code", userId, metadata.IpAddress, metadata.UserAgent);
+
+        return new AuthResult { Success = false, ErrorMessage = "Invalid 2FA code" };
+    }
 }

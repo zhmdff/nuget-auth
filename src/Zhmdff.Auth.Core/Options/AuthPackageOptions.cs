@@ -108,6 +108,9 @@ public class AuthPackageOptions
         var gClientSecret = config["AUTH_GOOGLE_CLIENT_SECRET"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_CLIENT_SECRET");
         if (!string.IsNullOrEmpty(gClientSecret)) opt.Google.ClientSecret = gClientSecret;
 
+        var gRedirectUri = config["AUTH_GOOGLE_REDIRECT_URI"] ?? Environment.GetEnvironmentVariable("AUTH_GOOGLE_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(gRedirectUri)) opt.Google.RedirectUri = gRedirectUri;
+
         // Role Options
         var allowMultipleRoles = config["AUTH_ROLE_ALLOW_MULTIPLE"] ?? Environment.GetEnvironmentVariable("AUTH_ROLE_ALLOW_MULTIPLE");
         if (!string.IsNullOrEmpty(allowMultipleRoles) && bool.TryParse(allowMultipleRoles, out var allowMultiple))
@@ -184,6 +187,24 @@ public class AuthPackageOptions
 
         var mgFrom = config["AUTH_MAILGUN_FROM"] ?? Environment.GetEnvironmentVariable("AUTH_MAILGUN_FROM");
         if (!string.IsNullOrEmpty(mgFrom)) opt.PasswordReset.FromAddress = mgFrom;
+
+        // SMTP
+        var smtpHost = config["AUTH_SMTP_HOST"] ?? Environment.GetEnvironmentVariable("AUTH_SMTP_HOST");
+        if (!string.IsNullOrEmpty(smtpHost)) opt.PasswordReset.Smtp.Host = smtpHost;
+
+        if (int.TryParse(
+            config["AUTH_SMTP_PORT"] ?? Environment.GetEnvironmentVariable("AUTH_SMTP_PORT"),
+            out var smtpPort)) opt.PasswordReset.Smtp.Port = smtpPort;
+
+        var smtpUser = config["AUTH_SMTP_USER"] ?? Environment.GetEnvironmentVariable("AUTH_SMTP_USER");
+        if (!string.IsNullOrEmpty(smtpUser)) opt.PasswordReset.Smtp.Username = smtpUser;
+
+        var smtpPass = config["AUTH_SMTP_PASSWORD"] ?? Environment.GetEnvironmentVariable("AUTH_SMTP_PASSWORD");
+        if (!string.IsNullOrEmpty(smtpPass)) opt.PasswordReset.Smtp.Password = smtpPass;
+
+        var smtpSsl = config["AUTH_SMTP_USE_SSL"] ?? Environment.GetEnvironmentVariable("AUTH_SMTP_USE_SSL");
+        if (!string.IsNullOrEmpty(smtpSsl) && bool.TryParse(smtpSsl, out var useSsl))
+            opt.PasswordReset.Smtp.UseSsl = useSsl;
 
         // CORS Options
         var corsOrigins = config["AUTH_CORS_ALLOWED_ORIGINS"] ?? Environment.GetEnvironmentVariable("AUTH_CORS_ALLOWED_ORIGINS");
@@ -369,6 +390,7 @@ public class GoogleOAuthOptions
     public bool Enabled { get; set; } = false;
     public string ClientId { get; set; } = string.Empty;
     public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
 }
 
 public class RoleOptions
@@ -442,6 +464,20 @@ public class PasswordResetOptions
     /// Set via AUTH_MAILGUN_FROM.
     /// </summary>
     public string? FromAddress { get; set; }
+
+    /// <summary>
+    /// SMTP settings — set via AUTH_SMTP_*
+    /// </summary>
+    public SmtpOptions Smtp { get; set; } = new();
+}
+
+public class SmtpOptions
+{
+    public string Host { get; set; } = string.Empty;
+    public int Port { get; set; } = 587;
+    public string Username { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public bool UseSsl { get; set; } = true;
 }
 
 public class RegisterOptions
