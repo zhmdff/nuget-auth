@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>3.2.3</Version>
+    <Version>3.2.4</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -35,8 +35,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" />
-    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
+    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
