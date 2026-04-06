@@ -20,11 +20,14 @@ public class GoogleAuthProvider : I0AuthProvider
     public string GetAuthorizationUrl(string state)
     {
         var scope = "openid email profile";
-        var redirectUri = _options.Google.RedirectUri; // I might need to add this to options
+        var redirectUri = _options.Google.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {
-            // Default if not specified
-            redirectUri = $"{_options.FrontendUrl.TrimEnd('/')}/auth/callback/google";
+            // Default to the backend callback endpoint. 
+            // Note: If FrontendUrl is used here, it assumes the frontend proxies /auth to the backend
+            // or that the backend is hosted at the same origin. 
+            // For separate backend/frontend, AUTH_GOOGLE_REDIRECT_URI must be set to the backend's absolute URL.
+            redirectUri = $"{_options.FrontendUrl.TrimEnd('/')}/auth/google/callback";
         }
 
         return $"https://accounts.google.com/o/oauth2/v2/auth?client_id={_options.Google.ClientId}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}&state={state}";
@@ -37,7 +40,7 @@ public class GoogleAuthProvider : I0AuthProvider
         var redirectUri = _options.Google.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {
-            redirectUri = $"{_options.FrontendUrl.TrimEnd('/')}/auth/callback/google";
+            redirectUri = $"{_options.FrontendUrl.TrimEnd('/')}/auth/google/callback";
         }
 
         var tokenResponse = await client.PostAsync("https://oauth2.googleapis.com/token", new FormUrlEncodedContent(new[]

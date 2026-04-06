@@ -272,7 +272,12 @@ public static class AuthExtensions
         var group = endpoints.MapGroup("/auth")
             .WithMetadata(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
 
-        var options = endpoints.ServiceProvider.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
+        // USE A TEMPORARY SCOPE FOR THE STARTUP OPTIONS RESOLUTION
+        AuthPackageOptions options;
+        using (var scope = endpoints.ServiceProvider.CreateScope())
+        {
+            options = scope.ServiceProvider.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
+        }
 
         if (options.RateLimit.EnableRateLimiting)
             group.RequireRateLimiting("AuthPolicy");
@@ -295,18 +300,21 @@ public static class AuthExtensions
         // Change Password
         authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
 
-        // Social Providers
-        var socialProviders = endpoints.ServiceProvider.GetServices<I0AuthProvider>();
-        foreach (var provider in socialProviders)
+        // Social Providers - Resolving only inside the request delegate
+        if (options.Google.Enabled)
         {
-            group.MapGet($"/{provider.ProviderName.ToLowerInvariant()}", (string? returnUrl) => 
-                Results.Redirect(provider.GetAuthorizationUrl(returnUrl ?? "")));
+            group.MapGet("/google", (string? returnUrl, HttpContext context) => 
+            {
+                var p = context.RequestServices.GetServices<I0AuthProvider>().First(x => x.ProviderName == "Google");
+                return Results.Redirect(p.GetAuthorizationUrl(returnUrl ?? ""));
+            });
 
-            group.MapGet($"/{provider.ProviderName.ToLowerInvariant()}/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+            group.MapGet("/google/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
             {
                 try
                 {
-                    var socialUser = await provider.ExchangeCodeAsync(code);
+                    var p = context.RequestServices.GetServices<I0AuthProvider>().First(x => x.ProviderName == "Google");
+                    var socialUser = await p.ExchangeCodeAsync(code);
                     var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context));
 
                     if (!authResult.Success) return GoogleRedirect(state, "login_failed", opt.Value);

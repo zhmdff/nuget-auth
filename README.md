@@ -140,6 +140,28 @@ The package uses **Environment-First configuration**. Values in `.env` or Enviro
 
 ---
 
+## 🌐 Social Login (Google OAuth)
+
+### Configuration
+To enable Google login, add these to your `appsettings.json` or Environment Variables:
+
+```json
+{
+  "AUTH_GOOGLE_ENABLED": true,
+  "AUTH_GOOGLE_CLIENT_ID": "your-client-id.apps.googleusercontent.com",
+  "AUTH_GOOGLE_CLIENT_SECRET": "your-client-secret",
+  "AUTH_GOOGLE_REDIRECT_URI": "https://your-api.com/auth/google/callback"
+}
+```
+
+### 🆘 Troubleshooting: `redirect_uri_mismatch`
+If you see this error, ensure:
+1.  **Google Cloud Console**: The "Authorized redirect URIs" in your Google project matches **exactly** what is configured in `AUTH_GOOGLE_REDIRECT_URI`.
+2.  **Trailing Slashes**: Google treats `http://localhost:5000` and `http://localhost:5000/` differently. Use exact matches.
+3.  **Default Value**: If `AUTH_GOOGLE_REDIRECT_URI` is not set, the package defaults to `{AUTH_FRONTEND_URL}/auth/google/callback`. This usually fails in production if your backend and frontend are on different domains. **Always set `AUTH_GOOGLE_REDIRECT_URI` to your backend's absolute callback URL.**
+
+---
+
 ## 🎨 Frontend Integration
 
 ### Token Strategy
