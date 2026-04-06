@@ -234,7 +234,19 @@ public class AuthPackageOptions
             opt.Cookie.Secure = secure;
 
         var cookieSameSite = config["AUTH_COOKIE_SAME_SITE"] ?? Environment.GetEnvironmentVariable("AUTH_COOKIE_SAME_SITE");
-        if (!string.IsNullOrEmpty(cookieSameSite)) opt.Cookie.SameSite = cookieSameSite;
+        if (!string.IsNullOrEmpty(cookieSameSite))
+        {
+            opt.Cookie.SameSite = cookieSameSite;
+        }
+        else
+        {
+            var env = config["ASPNETCORE_ENVIRONMENT"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+                      ?? config["DOTNET_ENVIRONMENT"] ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+
+            opt.Cookie.SameSite = string.Equals(env, "Development", StringComparison.OrdinalIgnoreCase)
+                ? "Lax"
+                : "None";
+        }
     }
 
     public JwtOptions Jwt { get; set; } = new();

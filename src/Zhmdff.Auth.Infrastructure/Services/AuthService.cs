@@ -262,9 +262,8 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow,
                 EmailConfirmed = true,
-                PasswordHash = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) // No password for social accounts
+                PasswordHash = "!SOCIAL_LOGIN_NO_PASSWORD" // Sentinel for social accounts
             };
-
             await _userRepository.CreateAsync(user);
             await _context.SaveChangesAsync();
             await _eventHandler.OnUserCreatedAsync(user);

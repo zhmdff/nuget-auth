@@ -316,7 +316,7 @@ public static class AuthExtensions
 
                     return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     return GoogleRedirect(state, "social_auth_error", opt.Value);
                 }
@@ -445,21 +445,49 @@ public static class AuthExtensions
 
     private static string GetFinalRedirectUrl(string? returnUrl, AuthPackageOptions opt)
     {
-        if (string.IsNullOrEmpty(returnUrl)) return string.IsNullOrEmpty(opt.FrontendUrl) ? "/" : opt.FrontendUrl;
-        if (returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") && !string.IsNullOrEmpty(opt.FrontendUrl))
-            return $"{opt.FrontendUrl.TrimEnd('/')}{returnUrl}";
-        return returnUrl;
+        var baseUrl = string.IsNullOrWhiteSpace(opt.FrontendUrl) ? "/" : opt.FrontendUrl.TrimEnd('/');
+
+        if (string.IsNullOrEmpty(returnUrl)) return baseUrl;
+
+        // Secure Redirect: If returnUrl is absolute, validate it against FrontendUrl host
+        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var uri))
+        {
+            if (!string.IsNullOrEmpty(opt.FrontendUrl))
+            {
+                var frontendUri = new Uri(opt.FrontendUrl);
+                if (uri.Host.Equals(frontendUri.Host, StringComparison.OrdinalIgnoreCase))
+                {
+                    return returnUrl;
+                }
+            }
+            return baseUrl;
+        }
+
+        // Handle relative paths
+        if (returnUrl.StartsWith('/'))
+        {
+            return baseUrl == "/" ? returnUrl : $"{baseUrl}{returnUrl}";
+        }
+
+        return baseUrl;
     }
 
     private static void AppendRefreshTokenCookie(HttpResponse response, string token, AuthPackageOptions options)
     {
+        var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch 
+        { 
+            "strict" => SameSiteMode.Strict, 
+            "lax" => SameSiteMode.Lax, 
+            "none" => SameSiteMode.None, 
+            _ => SameSiteMode.Strict 
+        };
+
         response.Cookies.Append(options.Cookie.CookieName, token, new CookieOptions
         {
-            HttpOnly = options.Cookie.HttpOnly,
-            Secure = options.Cookie.Secure,
-            SameSite = options.Cookie.SameSite.ToLowerInvariant() switch { "strict" => SameSiteMode.Strict, "lax" => SameSiteMode.Lax, "none" => SameSiteMode.None, _ => SameSiteMode.Strict },
+            HttpOnly = options.Cookie.HttpOnly, 
+            Secure = sameSiteMode == SameSiteMode.None || options.Cookie.Secure, // Must be Secure if SameSite=None
+            SameSite = sameSiteMode, 
             Expires = DateTimeOffset.UtcNow.AddDays(options.RefreshToken.ExpiryDays),
             IsEssential = true
         });
-    }
-}
+    }}
