@@ -139,7 +139,6 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         try
         {
             await _userRepository.CreateAsync(user);
-            await _context.SaveChangesAsync();
 
             await _auditLogger.LogAsync("UserRegistration", true, "User",
                 user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent);
@@ -265,7 +264,6 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
                 PasswordHash = "!SOCIAL_LOGIN_NO_PASSWORD" // Sentinel for social accounts
             };
             await _userRepository.CreateAsync(user);
-            await _context.SaveChangesAsync();
             await _eventHandler.OnUserCreatedAsync(user);
             await _context.SaveChangesAsync();
         }

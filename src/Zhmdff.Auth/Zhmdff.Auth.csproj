@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>3.2.4</Version>
+    <Version>3.3.0</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -14,10 +14,12 @@
       Features: PostgreSQL/MSSQL provider abstraction, dynamic RBAC, SuperAdmin ENV seeder,
       audit logging, JWT hardening with refresh rotation, emergency access system,
       multi-identifier login (email/phone/username), soft delete, 2FA, Admin API endpoints,
-      built-in CORS support.
+      hierarchical configuration (Auth:Jwt:SecretKey or AUTH_JWT_SECRET).
     </Description>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <IsPackable>true</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>auth;authentication;jwt;aspnetcore;rbac;identity</PackageTags>
     <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
     <PackageOutputPath>..\..\dist</PackageOutputPath>
@@ -29,6 +31,10 @@
     <!-- Bundle sub-projects into one NuGet package -->
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\readme.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

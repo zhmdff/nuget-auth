@@ -186,29 +186,10 @@ public static class AuthExtensions
             }
         }
 
-        // 7. CORS
-        if (rawOptions.Cors.AllowAnyOrigin || rawOptions.Cors.AllowedOrigins.Any())
-        {
-            services.AddCors(opt =>
-            {
-                opt.AddPolicy("ZhmdffAuthCors", builder =>
-                {
-                    if (rawOptions.Cors.AllowAnyOrigin)
-                    {
-                        builder.AllowAnyOrigin()
-                               .AllowAnyHeader()
-                               .AllowAnyMethod();
-                    }
-                    else
-                    {
-                        builder.WithOrigins(rawOptions.Cors.AllowedOrigins.ToArray())
-                               .AllowAnyHeader()
-                               .AllowAnyMethod()
-                               .AllowCredentials();
-                    }
-                });
-            });
-        }
+        // 7. CORS — the package does NOT register a CORS policy.
+        // The consumer should configure their own CORS policy in their Program.cs.
+        // The package will use the consumer's policy via UseAuthPackage<TUser>(opt => opt.CorsPolicyName = "...")
+        // or fall back to allowing FrontendUrl if no policy name is provided.
 
         return services;
     }
@@ -240,10 +221,25 @@ public static class AuthExtensions
 
         var options = app.Services.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
 
-        // CORS Middleware
-        if (options.Cors.AllowAnyOrigin || options.Cors.AllowedOrigins.Any())
+        // CORS Middleware — uses consumer's policy, or falls back to FrontendUrl-only
+        if (!string.IsNullOrEmpty(options.CorsPolicyName))
         {
-            app.UseCors("ZhmdffAuthCors");
+            app.UseCors(options.CorsPolicyName);
+        }
+        else if (options.Cors.AllowAnyOrigin)
+        {
+            app.UseCors(b => b.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+        }
+        else if (options.Cors.AllowedOrigins.Any())
+        {
+            app.UseCors(b => b.WithOrigins(options.Cors.AllowedOrigins.ToArray())
+                              .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
+        }
+        else if (!string.IsNullOrEmpty(options.FrontendUrl))
+        {
+            // Fallback: allow only the frontend origin
+            app.UseCors(b => b.WithOrigins(options.FrontendUrl)
+                              .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
         }
 
         var secOpts = options.SecurityHeaders;
@@ -498,4 +494,5 @@ public static class AuthExtensions
             Expires = DateTimeOffset.UtcNow.AddDays(options.RefreshToken.ExpiryDays),
             IsEssential = true
         });
-    }}
+    }
+}

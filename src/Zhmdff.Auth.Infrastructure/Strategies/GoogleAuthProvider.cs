@@ -20,14 +20,19 @@ public class GoogleAuthProvider : I0AuthProvider
     public string GetAuthorizationUrl(string state)
     {
         var scope = "openid email profile";
+        // OAuth redirect must point to the backend's own /auth/google/callback endpoint.
+        // Priority: explicit RedirectUri > BackendUrl + /auth/google/callback
         var redirectUri = _options.Google.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {
-            // Default to the backend callback endpoint. 
-            // Note: If FrontendUrl is used here, it assumes the frontend proxies /auth to the backend
-            // or that the backend is hosted at the same origin. 
-            // For separate backend/frontend, AUTH_GOOGLE_REDIRECT_URI must be set to the backend's absolute URL.
-            redirectUri = $"{_options.FrontendUrl.TrimEnd('/')}/auth/google/callback";
+            var backendUrl = _options.BackendUrl.TrimEnd('/');
+            if (string.IsNullOrEmpty(backendUrl))
+                throw new InvalidOperationException(
+                    "Google OAuth is enabled but neither AUTH_GOOGLE_REDIRECT_URI nor AUTH_BACKEND_URL is set. " +
+                    "Set AUTH_GOOGLE_REDIRECT_URI to your backend's callback URL (e.g. https://api.example.com/auth/google/callback), " +
+                    "or set AUTH_BACKEND_URL to your backend's base URL (e.g. https://api.example.com).");
+
+            redirectUri = $"{backendUrl}/auth/google/callback";
         }
 
         return $"https://accounts.google.com/o/oauth2/v2/auth?client_id={_options.Google.ClientId}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}&state={state}";
@@ -36,11 +41,13 @@ public class GoogleAuthProvider : I0AuthProvider
     public async Task<SocialUserInfo> ExchangeCodeAsync(string code)
     {
         var client = _httpClientFactory.CreateClient();
-        
+
+        // Must match the redirect_uri used in GetAuthorizationUrl
         var redirectUri = _options.Google.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {
-            redirectUri = $"{_options.FrontendUrl.TrimEnd('/')}/auth/google/callback";
+            var backendUrl = _options.BackendUrl.TrimEnd('/');
+            redirectUri = $"{backendUrl}/auth/google/callback";
         }
 
         var tokenResponse = await client.PostAsync("https://oauth2.googleapis.com/token", new FormUrlEncodedContent(new[]
@@ -55,7 +62,7 @@ public class GoogleAuthProvider : I0AuthProvider
         if (!tokenResponse.IsSuccessStatusCode)
         {
             var error = await tokenResponse.Content.ReadAsStringAsync();
-            throw new Exception($"Failed to exchange Google code: {error}");
+            throw new InvalidOperationException($"Failed to exchange Google authorization code: {error}");
         }
 
         var tokens = await tokenResponse.Content.ReadFromJsonAsync<GoogleTokenResponse>();

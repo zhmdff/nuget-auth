@@ -85,7 +85,6 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
 
         user.IsActive = isActive;
         await _userRepository.UpdateAsync(user);
-        await _context.SaveChangesAsync();
 
         var action = isActive ? "UserActivated" : "UserDeactivated";
         await _auditLogger.LogAsync(action, true, "User", userId.ToString(), null, performedByUserId, null, null);
@@ -104,7 +103,6 @@ public class AdminService<TUser> : IAdminService where TUser : BaseAuthUser, new
         user.IsDeleted = true;
         user.IsActive = false;
         await _userRepository.UpdateAsync(user);
-        await _context.SaveChangesAsync();
 
         await _auditLogger.LogAsync("UserSoftDeleted", true, "User", userId.ToString(), null, performedByUserId, null, null);
         await _context.SaveChangesAsync();

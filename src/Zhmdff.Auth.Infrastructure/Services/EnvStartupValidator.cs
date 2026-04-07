@@ -48,6 +48,21 @@ public class EnvStartupValidator
         if (string.IsNullOrWhiteSpace(_options.ProjectId))
             _logger.LogWarning("[EnvValidator] AUTH_PROJECT_ID is not set. Multi-project isolation will not work.");
 
+        // Frontend URL (required for OAuth redirects, email links, and post-login redirects)
+        if (string.IsNullOrWhiteSpace(_options.FrontendUrl))
+            errors.Add("AUTH_FRONTEND_URL is required but not set. This is used for OAuth post-login redirects, email links, and CORS defaults.");
+
+        // SuperAdmin credentials (required when CreateIfNotExists is true)
+        if (_options.SuperAdmin.CreateIfNotExists)
+        {
+            if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Username))
+                errors.Add("AUTH_SUPERADMIN_USERNAME is required when AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true.");
+            if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Email))
+                errors.Add("AUTH_SUPERADMIN_EMAIL is required when AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true.");
+            if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Password))
+                errors.Add("AUTH_SUPERADMIN_PASSWORD is required when AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true.");
+        }
+
         // Emergency access
         if (_options.EmergencyAccess.Enabled && string.IsNullOrWhiteSpace(_options.EmergencyAccess.Key))
             errors.Add("AUTH_EMERGENCY_ACCESS_ENABLED=true but AUTH_EMERGENCY_ACCESS_KEY is not set.");
@@ -60,6 +75,10 @@ public class EnvStartupValidator
 
             if (string.IsNullOrWhiteSpace(_options.Google.ClientSecret))
                 errors.Add("AUTH_GOOGLE_ENABLED=true but AUTH_GOOGLE_CLIENT_SECRET is not set.");
+
+            // Backend URL is required for OAuth unless redirect URI is explicitly set
+            if (string.IsNullOrWhiteSpace(_options.Google.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
+                errors.Add("AUTH_GOOGLE_ENABLED=true but neither AUTH_GOOGLE_REDIRECT_URI nor AUTH_BACKEND_URL is set. One of these is required to construct the OAuth callback URL.");
         }
 
         // Mailgun (Warning only)

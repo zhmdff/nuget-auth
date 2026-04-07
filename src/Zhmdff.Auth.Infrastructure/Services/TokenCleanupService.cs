@@ -9,7 +9,6 @@ public class TokenCleanupService<TUser> : BackgroundService where TUser : BaseAu
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<TokenCleanupService<TUser>> _logger;
-    private readonly TimeSpan _interval = TimeSpan.FromHours(24);
 
     public TokenCleanupService(IServiceProvider serviceProvider, ILogger<TokenCleanupService<TUser>> logger)
     {

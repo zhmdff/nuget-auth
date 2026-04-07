@@ -3,12 +3,30 @@ using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Consumer configures their own CORS policy
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("SampleApp", p => p
+        .WithOrigins("http://localhost:3000")
+        .AllowCredentials()
+        .AllowAnyHeader()
+        .AllowAnyMethod());
+});
+
 // Register Zhmdff.Auth
 // For testing, we use in-memory DB
 builder.Services.AddAuthPackage<ZhmdffAuthUser>(builder.Configuration, opt => {
     opt.Database.Provider = "mssql"; // Or whatever default
     opt.Database.ConnectionString = "Server=(localdb)\\MSSQLLocalDB;Database=auth_db_3;Trusted_Connection=True;Encrypt=False";
     opt.RefreshToken.TokenCleanupIntervalHours = 1;
+    opt.FrontendUrl = "http://localhost:3000";
+    opt.BackendUrl = "http://localhost:5000";
+    // Tell the package to use the consumer's CORS policy
+    opt.CorsPolicyName = "SampleApp";
+    // SuperAdmin credentials (required since defaults were removed in v3.3.0)
+    opt.SuperAdmin.Username = "zhmdff";
+    opt.SuperAdmin.Email = "zhmdff@gmail.com";
+    opt.SuperAdmin.Password = "zHmdff09!";
 });
 
 var app = builder.Build();
