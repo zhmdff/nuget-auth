@@ -81,12 +81,16 @@ public class EnvStartupValidator
                 errors.Add("AUTH_GOOGLE_ENABLED=true but neither AUTH_GOOGLE_REDIRECT_URI nor AUTH_BACKEND_URL is set. One of these is required to construct the OAuth callback URL.");
         }
 
-        // Mailgun (Warning only)
-        if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunDomain))
-            _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Forgot password features will not work.");
+        // Mailgun (Warning only - only check if password reset is enabled and mailgun is the provider)
+        if (_options.PasswordReset.Enabled && 
+            _options.PasswordReset.MailProvider.Equals("mailgun", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunDomain))
+                _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Forgot password features will not work.");
 
-        if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunApiKey))
-            _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Forgot password features will not work.");
+            if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunApiKey))
+                _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Forgot password features will not work.");
+        }
 
         if (errors.Any())
         {

@@ -223,9 +223,9 @@ AUTH_DB_CONNECTION_STRING=Host=localhost;...
 | **Password Reset** | `Auth:PasswordReset:Enabled` | `AUTH_PASSWORD_RESET_ENABLED` | `true` | Enable forgot/reset password flow. |
 | | `Auth:PasswordReset:MailProvider` | `AUTH_MAIL_PROVIDER` | `mailgun` | `mailgun`, `brevo`, `smtp`, `gmail`. |
 | | `Auth:PasswordReset:OtpExpiryMinutes` | `AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES` | `10` | OTP validity window. |
-| | `Auth:PasswordReset:BrevoApiKey` | `AUTH_BREVO_API_KEY` | - | Brevo API key. |
-| | `Auth:PasswordReset:MailgunDomain` | `AUTH_MAILGUN_DOMAIN` | - | Mailgun domain. |
-| | `Auth:PasswordReset:MailgunApiKey` | `AUTH_MAILGUN_API_KEY` | - | Mailgun API key. |
+| | `Auth:PasswordReset:BrevoApiKey` | `AUTH_BREVO_API_KEY` | - | Brevo API key. **Only required when MailProvider=brevo**. |
+| | `Auth:PasswordReset:MailgunDomain` | `AUTH_MAILGUN_DOMAIN` | - | Mailgun domain. **Only required when MailProvider=mailgun**. |
+| | `Auth:PasswordReset:MailgunApiKey` | `AUTH_MAILGUN_API_KEY` | - | Mailgun API key. **Only required when MailProvider=mailgun**. |
 | | `Auth:PasswordReset:Smtp:Host` | `AUTH_SMTP_HOST` | - | SMTP host. |
 | | `Auth:PasswordReset:Smtp:Port` | `AUTH_SMTP_PORT` | `587` | SMTP port. |
 | | `Auth:PasswordReset:Smtp:Username` | `AUTH_SMTP_USER` | - | SMTP username. |
