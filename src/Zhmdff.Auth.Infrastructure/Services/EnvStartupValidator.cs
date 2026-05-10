@@ -1,13 +1,8 @@
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Zhmdff.Auth;
 
-/// <summary>
-/// Validates required environment variables on startup.
-/// Throws InvalidOperationException to fail-fast if critical config is missing.
-/// </summary>
 public class EnvStartupValidator
 {
     private readonly AuthPackageOptions _options;
@@ -52,44 +47,98 @@ public class EnvStartupValidator
         if (string.IsNullOrWhiteSpace(_options.FrontendUrl))
             errors.Add("AUTH_FRONTEND_URL is required but not set. This is used for OAuth post-login redirects, email links, and CORS defaults.");
 
-        // SuperAdmin credentials (required when CreateIfNotExists is true)
-        if (_options.SuperAdmin.CreateIfNotExists)
+        // SuperAdmin credentials (required when CreateIfNotExists is true OR if Preset is Restricted/Solo)
+        if (_options.SuperAdmin.CreateIfNotExists || _options.Preset == AuthPreset.Restricted || _options.Preset == AuthPreset.Solo)
         {
             if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Username))
-                errors.Add("AUTH_SUPERADMIN_USERNAME is required when AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true.");
+                errors.Add("AUTH_SUPERADMIN_USERNAME is required when using Restricted/Solo presets or CreateIfNotExists=true.");
             if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Email))
-                errors.Add("AUTH_SUPERADMIN_EMAIL is required when AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true.");
+                errors.Add("AUTH_SUPERADMIN_EMAIL is required when using Restricted/Solo presets or CreateIfNotExists=true.");
             if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Password))
-                errors.Add("AUTH_SUPERADMIN_PASSWORD is required when AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS=true.");
+                errors.Add("AUTH_SUPERADMIN_PASSWORD is required when using Restricted/Solo presets or CreateIfNotExists=true.");
         }
 
         // Emergency access
         if (_options.EmergencyAccess.Enabled && string.IsNullOrWhiteSpace(_options.EmergencyAccess.Key))
             errors.Add("AUTH_EMERGENCY_ACCESS_ENABLED=true but AUTH_EMERGENCY_ACCESS_KEY is not set.");
+        if (_options.EmergencyAccess.Enabled && !_options.EmergencyAccess.AllowedIps.Any())
+            errors.Add("AUTH_EMERGENCY_ACCESS_ENABLED=true but no emergency allow-list is configured. Set AUTH_EMERGENCY_ACCESS_ALLOWED_IPS.");
 
-        // Google Authentication
-        if (_options.Google.Enabled)
+        // OAuth Authentication
+        if (_options.OAuth.Enabled)
         {
-            if (string.IsNullOrWhiteSpace(_options.Google.ClientId))
-                errors.Add("AUTH_GOOGLE_ENABLED=true but AUTH_GOOGLE_CLIENT_ID is not set.");
+            // Google
+            if (_options.OAuth.Google.Enabled)
+            {
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Google.ClientId))
+                    errors.Add("Google OAuth is enabled but AUTH_GOOGLE_CLIENT_ID is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Google.ClientSecret))
+                    errors.Add("Google OAuth is enabled but AUTH_GOOGLE_CLIENT_SECRET is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Google.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
+                    errors.Add("Google OAuth is enabled but neither AUTH_GOOGLE_REDIRECT_URI nor AUTH_BACKEND_URL is set.");
+            }
 
-            if (string.IsNullOrWhiteSpace(_options.Google.ClientSecret))
-                errors.Add("AUTH_GOOGLE_ENABLED=true but AUTH_GOOGLE_CLIENT_SECRET is not set.");
+            // GitHub
+            if (_options.OAuth.GitHub.Enabled)
+            {
+                if (string.IsNullOrWhiteSpace(_options.OAuth.GitHub.ClientId))
+                    errors.Add("GitHub OAuth is enabled but AUTH_GITHUB_CLIENT_ID is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.GitHub.ClientSecret))
+                    errors.Add("GitHub OAuth is enabled but AUTH_GITHUB_CLIENT_SECRET is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.GitHub.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
+                    errors.Add("GitHub OAuth is enabled but neither AUTH_GITHUB_REDIRECT_URI nor AUTH_BACKEND_URL is set.");
+            }
 
-            // Backend URL is required for OAuth unless redirect URI is explicitly set
-            if (string.IsNullOrWhiteSpace(_options.Google.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
-                errors.Add("AUTH_GOOGLE_ENABLED=true but neither AUTH_GOOGLE_REDIRECT_URI nor AUTH_BACKEND_URL is set. One of these is required to construct the OAuth callback URL.");
+            // Facebook
+            if (_options.OAuth.Facebook.Enabled)
+            {
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Facebook.ClientId))
+                    errors.Add("Facebook OAuth is enabled but AUTH_FACEBOOK_CLIENT_ID is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Facebook.ClientSecret))
+                    errors.Add("Facebook OAuth is enabled but AUTH_FACEBOOK_CLIENT_SECRET is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Facebook.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
+                    errors.Add("Facebook OAuth is enabled but neither AUTH_FACEBOOK_REDIRECT_URI nor AUTH_BACKEND_URL is set.");
+            }
+
+            // Apple
+            if (_options.OAuth.Apple.Enabled)
+            {
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.ClientId))
+                    errors.Add("Apple OAuth is enabled but AUTH_APPLE_CLIENT_ID is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.TeamId))
+                    errors.Add("Apple OAuth is enabled but AUTH_APPLE_TEAM_ID is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.keyId))
+                    errors.Add("Apple OAuth is enabled but AUTH_APPLE_KEY_ID is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.PrivateKey))
+                    errors.Add("Apple OAuth is enabled but AUTH_APPLE_PRIVATE_KEY is not set.");
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
+                    errors.Add("Apple OAuth is enabled but neither AUTH_APPLE_REDIRECT_URI nor AUTH_BACKEND_URL is set.");
+            }
         }
 
-        // Mailgun (Warning only - only check if password reset is enabled and mailgun is the provider)
-        if (_options.PasswordReset.Enabled && 
-            _options.PasswordReset.MailProvider.Equals("mailgun", StringComparison.OrdinalIgnoreCase))
+        // Mail Provider Validation (Warning only)
+        if (_options.PasswordReset.Enabled)
         {
-            if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunDomain))
-                _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Forgot password features will not work.");
+            var provider = _options.PasswordReset.MailProvider.ToLowerInvariant();
 
-            if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunApiKey))
-                _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Forgot password features will not work.");
+            if (provider == "mailgun")
+            {
+                if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunDomain))
+                    _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Forgot password features will not work.");
+
+                if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunApiKey))
+                    _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Forgot password features will not work.");
+            }
+            else if (provider == "brevo")
+            {
+                if (string.IsNullOrWhiteSpace(_options.PasswordReset.BrevoApiKey))
+                    _logger.LogWarning("[EnvValidator] AUTH_BREVO_API_KEY is not set. Forgot password features will not work.");
+            }
+            else if (provider == "smtp" || provider == "gmail")
+            {
+                if (string.IsNullOrWhiteSpace(_options.PasswordReset.Smtp.Host))
+                    _logger.LogWarning("[EnvValidator] AUTH_SMTP_HOST is not set. Forgot password features will not work.");
+            }
         }
 
         if (errors.Any())
