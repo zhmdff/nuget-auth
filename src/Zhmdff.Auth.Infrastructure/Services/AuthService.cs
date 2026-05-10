@@ -66,8 +66,22 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
     {
-        // Enforce registration policy
-        if (!_options.Register.AllowAnonymous)
+        // 1. Enforce Auth Preset Policies
+        if (_options.Preset == AuthPreset.Solo)
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Registration is disabled in Solo mode." };
+        }
+
+        if (_options.Preset == AuthPreset.Restricted)
+        {
+            if (caller?.Identity?.IsAuthenticated != true || !caller.IsInRole(SuperAdminOptions.RoleName))
+            {
+                return new AuthResult { Success = false, ErrorMessage = "Only SuperAdmins can register new users in Restricted mode." };
+            }
+        }
+
+        // Legacy toggle support (backward compatibility)
+        if (!_options.Register.AllowAnonymous && _options.Preset == AuthPreset.Public)
         {
             if (caller?.Identity?.IsAuthenticated != true || !caller.IsInRole(SuperAdminOptions.RoleName))
             {
@@ -87,8 +101,6 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         string? email = request.Email;
         string? userName = request.UserName;
         string? phone = request.PhoneNumber;
-        
-        // ... (rest of old code)
 
         // If only Identifier is provided, auto-detect type
         if (email == null && userName == null && phone == null && !string.IsNullOrEmpty(request.Identifier))
@@ -130,6 +142,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             NormalizedPhoneNumber = phone != null ? IdentifierHelper.NormalizePhone(phone) : null,
             PasswordHash = _passwordHasher.HashPassword(request.Password),
             FullName = request.FullName,
+            ProfilePhotoUrl = request.ProfilePhotoUrl,
             IsActive = true,
             IsDeleted = false,
             CreatedAt = DateTime.UtcNow
@@ -176,6 +189,14 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
 
+        // Solo Mode Gatekeeper
+        if (_options.Preset == AuthPreset.Solo && !IsSuperAdmin(user))
+        {
+            await _auditLogger.LogAsync("Login", false, "User",
+                user.Id.ToString(), "Login rejected: System is in Solo mode.", user.Id, metadata.IpAddress, metadata.UserAgent);
+            return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
+        }
+
         if (user.IsDeleted)
         {
             await _auditLogger.LogAsync("Login", false, "User",
@@ -219,11 +240,11 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
         if (user.TwoFactorEnabled)
         {
-            return new AuthResult 
-            { 
-                Success = true, 
-                RequiresTwoFactor = true, 
-                User = SanitizeUser(user, null) 
+            return new AuthResult
+            {
+                Success = true,
+                RequiresTwoFactor = true,
+                User = SanitizeUser(user, null)
             };
         }
 
@@ -240,6 +261,12 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             user = await _userRepository.GetByIdentifierAsync(email);
             if (user != null)
             {
+                // Solo Mode Gatekeeper (Link Check)
+                if (_options.Preset == AuthPreset.Solo && !IsSuperAdmin(user))
+                {
+                    return new AuthResult { Success = false, ErrorMessage = "Unauthorized login attempt." };
+                }
+
                 // Link account
                 user.SocialProvider = provider;
                 user.SocialProviderId = providerUserId;
@@ -250,7 +277,19 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
         if (user == null)
         {
-            // Register new user
+            // Solo Mode: No registration
+            if (_options.Preset == AuthPreset.Solo)
+            {
+                return new AuthResult { Success = false, ErrorMessage = "Unauthorized login attempt." };
+            }
+
+            // Restricted Mode: Only existing users
+            if (_options.Preset == AuthPreset.Restricted)
+            {
+                return new AuthResult { Success = false, ErrorMessage = "No existing account found for this email." };
+            }
+
+            // Register new user (Public Mode)
             user = new TUser
             {
                 Email = email,
@@ -276,15 +315,22 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
         if (user.TwoFactorEnabled)
         {
-            return new AuthResult 
-            { 
-                Success = true, 
-                RequiresTwoFactor = true, 
-                User = SanitizeUser(user, null) 
+            return new AuthResult
+            {
+                Success = true,
+                RequiresTwoFactor = true,
+                User = SanitizeUser(user, null)
             };
         }
 
         return await ProcessLoginAsync(user, metadata, "SocialLogin");
+    }
+
+    private bool IsSuperAdmin(BaseAuthUser user)
+    {
+        if (string.Equals(user.UserName, _options.SuperAdmin.Username, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(user.Email, _options.SuperAdmin.Email, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     private async Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType)
@@ -315,7 +361,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
         }
 
-        if (!_options.Role.AllowMultipleRoles && roles.Count > 1) 
+        if (!_options.Role.AllowMultipleRoles && roles.Count > 1)
             roles = roles.Take(1).ToList();
 
         var extraClaims = await _claimsEnricher.EnrichAsync(user);
@@ -391,6 +437,12 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
         }
 
+        // Solo Mode Gatekeeper (Refresh Check)
+        if (_options.Preset == AuthPreset.Solo && !IsSuperAdmin(user))
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Invalid session." };
+        }
+
         // Rotate token
         token.IsRevoked = true;
         token.RevokedAt = DateTime.UtcNow;
@@ -410,7 +462,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         };
 
         var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(user.Id)).ToList();
-        if (!_options.Role.AllowMultipleRoles && roles.Count > 1) 
+        if (!_options.Role.AllowMultipleRoles && roles.Count > 1)
             roles = roles.Take(1).ToList();
 
         var permissions = (await _permissionResolver.GetPermissionsAsync(user.Id)).ToList();
@@ -551,12 +603,19 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         }
 
         var user = await _userRepository.GetByIdentifierAsync(request.Identifier);
-        
+
         // AUDIT LOGGING: Always log the attempt to prevent timing attacks
         bool userExists = user != null && !user.IsDeleted && user.IsActive && !string.IsNullOrEmpty(user.Email);
+
+        // Solo mode gatekeeper (Forgot password)
+        if (userExists && _options.Preset == AuthPreset.Solo && !IsSuperAdmin(user!))
+        {
+            userExists = false;
+        }
+
         string? logDetails = userExists ? "Password reset initiated." : "Password reset attempt for unknown or inactive user.";
-        
-        await _auditLogger.LogAsync("ForgotPassword", true, "User", 
+
+        await _auditLogger.LogAsync("ForgotPassword", true, "User",
             user?.Id.ToString(), logDetails, user?.Id, metadata.IpAddress, metadata.UserAgent);
 
         if (userExists)
@@ -604,6 +663,12 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         if (user == null || user.IsDeleted)
             return new AuthResult { Success = false, ErrorMessage = "Invalid request" };
 
+        // Solo Mode Gatekeeper
+        if (_options.Preset == AuthPreset.Solo && !IsSuperAdmin(user))
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Invalid request" };
+        }
+
         var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
         if (entry == null)
         {
@@ -632,7 +697,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         try
         {
             await _userRepository.UpdateAsync(user);
-            
+
             // Revoke all active refresh tokens for this user
             var activeTokens = await _context.Set<RefreshToken>()
                 .Where(t => t.UserId == user.Id && !t.IsRevoked)
@@ -689,16 +754,16 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         <!DOCTYPE html>
         <html>
         <body style="font-family:Arial,sans-serif;background:#f4f4f4;padding:40px 0">
-          <div style="max-width:480px;margin:auto;background:#fff;border-radius:8px;padding:32px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
-            <h2 style="margin:0 0 8px">Password Reset</h2>
-            <p style="color:#555">Use the code below to reset your password. It expires in <strong>{expiryMinutes} minutes</strong>.</p>
-            <div style="text-align:center;background:#f0f4ff;border-radius:8px;padding:24px;margin:24px 0">
-              <span style="font-size:1.5rem;font-weight:700;letter-spacing:0.2rem;color:#3b5bdb">{otp}</span>
+            <div style="max-width:480px;margin:auto;background:#fff;border-radius:8px;padding:32px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+                <h2 style="margin:0 0 8px">Password Reset</h2>
+                <p style="color:#555">Use the code below to reset your password. It expires in <strong>{expiryMinutes} minutes</strong>.</p>
+                <div style="text-align:center;background:#f0f4ff;border-radius:8px;padding:24px;margin:24px 0">
+                    <span style="font-size:1.5rem;font-weight:700;letter-spacing:0.2rem;color:#3b5bdb">{otp}</span>
+                </div>
+                <p style="color:#888;font-size:0.85rem">If you did not request this, you can safely ignore this email.</p>
+                <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
+                <small style="color:#aaa">&copy; {DateTime.UtcNow.Year} Zhmdff.Auth</small>
             </div>
-            <p style="color:#888;font-size:0.85rem">If you did not request this, you can safely ignore this email.</p>
-            <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
-            <small style="color:#aaa">&copy; {DateTime.UtcNow.Year} Zhmdff.Auth</small>
-          </div>
         </body>
         </html>
         """;
@@ -760,5 +825,26 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
             userId.ToString(), "Invalid 2FA code", userId, metadata.IpAddress, metadata.UserAgent);
 
         return new AuthResult { Success = false, ErrorMessage = "Invalid 2FA code" };
+    }
+
+    public async Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+
+        if (request.FullName != null) user.FullName = request.FullName;
+        if (request.ProfilePhotoUrl != null) user.ProfilePhotoUrl = request.ProfilePhotoUrl;
+        if (request.PhoneNumber != null)
+        {
+            user.PhoneNumber = request.PhoneNumber;
+            user.NormalizedPhoneNumber = IdentifierHelper.NormalizePhone(request.PhoneNumber);
+        }
+
+        await _userRepository.UpdateAsync(user);
+        await _context.SaveChangesAsync();
+
+        await _auditLogger.LogAsync("UpdateProfile", true, "User", userId.ToString(), null, userId, metadata.IpAddress, metadata.UserAgent);
+
+        return new AuthResult { Success = true, User = SanitizeUser(user, null) };
     }
 }
