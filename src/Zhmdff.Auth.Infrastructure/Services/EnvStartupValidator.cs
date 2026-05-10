@@ -107,7 +107,7 @@ public class EnvStartupValidator
                     errors.Add("Apple OAuth is enabled but AUTH_APPLE_CLIENT_ID is not set.");
                 if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.TeamId))
                     errors.Add("Apple OAuth is enabled but AUTH_APPLE_TEAM_ID is not set.");
-                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.keyId))
+                if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.KeyId))
                     errors.Add("Apple OAuth is enabled but AUTH_APPLE_KEY_ID is not set.");
                 if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.PrivateKey))
                     errors.Add("Apple OAuth is enabled but AUTH_APPLE_PRIVATE_KEY is not set.");

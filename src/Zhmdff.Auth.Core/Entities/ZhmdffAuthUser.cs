@@ -46,6 +46,9 @@ public abstract class BaseAuthUser
     [MaxLength(100)]
     public string? FullName { get; set; }
 
+    [MaxLength(500)]
+    public string? ProfilePhotoUrl { get; set; }
+
     // Verification flags
     public bool EmailConfirmed { get; set; } = false;
     public bool PhoneNumberConfirmed { get; set; } = false;

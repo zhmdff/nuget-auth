@@ -22,7 +22,7 @@ public class GoogleAuthProvider : I0AuthProvider
         var scope = "openid email profile";
         // OAuth redirect must point to the backend's own /auth/google/callback endpoint.
         // Priority: explicit RedirectUri > BackendUrl + /auth/google/callback
-        var redirectUri = _options.Google.RedirectUri;
+        var redirectUri = _options.OAuth.Google.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {
             var backendUrl = _options.BackendUrl.TrimEnd('/');
@@ -35,7 +35,7 @@ public class GoogleAuthProvider : I0AuthProvider
             redirectUri = $"{backendUrl}/auth/google/callback";
         }
 
-        return $"https://accounts.google.com/o/oauth2/v2/auth?client_id={_options.Google.ClientId}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}&state={state}";
+        return $"https://accounts.google.com/o/oauth2/v2/auth?client_id={_options.OAuth.Google.ClientId}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}&state={state}";
     }
 
     public async Task<SocialUserInfo> ExchangeCodeAsync(string code)
@@ -43,7 +43,7 @@ public class GoogleAuthProvider : I0AuthProvider
         var client = _httpClientFactory.CreateClient();
 
         // Must match the redirect_uri used in GetAuthorizationUrl
-        var redirectUri = _options.Google.RedirectUri;
+        var redirectUri = _options.OAuth.Google.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {
             var backendUrl = _options.BackendUrl.TrimEnd('/');
@@ -53,8 +53,8 @@ public class GoogleAuthProvider : I0AuthProvider
         var tokenResponse = await client.PostAsync("https://oauth2.googleapis.com/token", new FormUrlEncodedContent(new[]
         {
             new KeyValuePair<string, string>("code", code),
-            new KeyValuePair<string, string>("client_id", _options.Google.ClientId),
-            new KeyValuePair<string, string>("client_secret", _options.Google.ClientSecret),
+            new KeyValuePair<string, string>("client_id", _options.OAuth.Google.ClientId),
+            new KeyValuePair<string, string>("client_secret", _options.OAuth.Google.ClientSecret),
             new KeyValuePair<string, string>("redirect_uri", redirectUri),
             new KeyValuePair<string, string>("grant_type", "authorization_code")
         }));

@@ -38,7 +38,7 @@ public class AuthServiceResetPasswordTests
         _options = Options.Create(new AuthPackageOptions
         {
             Password = new PasswordOptions { MinLength = 8 },
-            PasswordReset = new PasswordResetOptions { OtpExpiryMinutes = 10 }
+            PasswordReset = new PasswordResetOptions { Enabled = true, OtpExpiryMinutes = 10 }
         });
     }
 

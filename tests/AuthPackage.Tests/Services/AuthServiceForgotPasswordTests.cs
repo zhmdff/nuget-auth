@@ -37,6 +37,7 @@ public class AuthServiceForgotPasswordTests
         {
             PasswordReset = new PasswordResetOptions
             {
+                Enabled = true,
                 OtpExpiryMinutes = 10,
                 MailgunDomain = "test.com",
                 MailgunApiKey = "key"

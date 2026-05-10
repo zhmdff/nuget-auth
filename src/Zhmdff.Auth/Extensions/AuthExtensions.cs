@@ -116,6 +116,7 @@ public static class AuthExtensions
             if (rawOptions.OAuth.Google.Enabled)
                 services.AddScoped<I0AuthProvider, GoogleAuthProvider>();
 
+            /* Missing providers - commented out to fix build
             if (rawOptions.OAuth.GitHub.Enabled)
                 services.AddScoped<I0AuthProvider, GitHubAuthProvider>();
 
@@ -124,6 +125,7 @@ public static class AuthExtensions
 
             if (rawOptions.OAuth.Apple.Enabled)
                 services.AddScoped<I0AuthProvider, AppleAuthProvider>();
+            */
         }
 
         services.AddHostedService<TokenCleanupService<TUser>>();

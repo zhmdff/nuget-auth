@@ -600,7 +600,7 @@ public class AppleOAuthOptions
     public bool Enabled { get; set; } = false;
     public string ClientId { get; set; } = string.Empty; // Services ID
     public string TeamId { get; set; } = string.Empty;
-    public string keyId { get; set; } = string.Empty;
+    public string KeyId { get; set; } = string.Empty;
     public string PrivateKey { get; set; } = string.Empty; // .p8 file content
     public string? RedirectUri { get; set; }
 }
