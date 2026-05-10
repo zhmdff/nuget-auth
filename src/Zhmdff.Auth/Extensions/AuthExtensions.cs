@@ -67,7 +67,7 @@ public static class AuthExtensions
         services.TryAddScoped<IAuditLogRepository, AuditLogRepository<TUser>>();
         services.TryAddScoped<IRoleRepository, RoleRepository<TUser>>();
         services.TryAddScoped<IPermissionRepository, PermissionRepository<TUser>>();
-        
+
         if (rawOptions.PasswordReset.Enabled)
         {
             services.TryAddScoped<IPasswordResetOtpRepository, PasswordResetOtpRepository<TUser>>();
@@ -80,7 +80,7 @@ public static class AuthExtensions
         services.TryAddScoped<IAuthEventHandler, DefaultAuthEventHandler>();
         services.TryAddScoped<IPermissionResolver, DefaultPermissionResolver>();
         services.TryAddScoped<IUserClaimsEnricher, DefaultUserClaimsEnricher>();
-        
+
         if (rawOptions.PasswordReset.Enabled)
         {
             if (rawOptions.PasswordReset.MailProvider.Equals("brevo", StringComparison.OrdinalIgnoreCase))
@@ -102,7 +102,7 @@ public static class AuthExtensions
         }
 
         services.AddScoped<AuthService<TUser>>();
-        services.TryAddScoped<IAuthService<TUser>>(sp => 
+        services.TryAddScoped<IAuthService<TUser>>(sp =>
         {
             var inner = sp.GetRequiredService<AuthService<TUser>>();
             var logger = sp.GetRequiredService<IAuditLogger>();
@@ -110,9 +110,20 @@ public static class AuthExtensions
         });
         services.TryAddScoped<IAdminService, AdminService<TUser>>();
 
-        if (rawOptions.Google.Enabled)
+        // OAuth Providers
+        if (rawOptions.OAuth.Enabled)
         {
-            services.AddScoped<I0AuthProvider, GoogleAuthProvider>();
+            if (rawOptions.OAuth.Google.Enabled)
+                services.AddScoped<I0AuthProvider, GoogleAuthProvider>();
+
+            if (rawOptions.OAuth.GitHub.Enabled)
+                services.AddScoped<I0AuthProvider, GitHubAuthProvider>();
+
+            if (rawOptions.OAuth.Facebook.Enabled)
+                services.AddScoped<I0AuthProvider, FacebookAuthProvider>();
+
+            if (rawOptions.OAuth.Apple.Enabled)
+                services.AddScoped<I0AuthProvider, AppleAuthProvider>();
         }
 
         services.AddHostedService<TokenCleanupService<TUser>>();
@@ -121,7 +132,7 @@ public static class AuthExtensions
             services.AddHostedService<SuperAdminSeeder<TUser>>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddCookie("External", opt => 
+            .AddCookie("External", opt =>
             {
                 opt.Cookie.Name = "auth_social_temp";
                 opt.ExpireTimeSpan = TimeSpan.FromMinutes(5);
@@ -186,11 +197,6 @@ public static class AuthExtensions
             }
         }
 
-        // 7. CORS — the package does NOT register a CORS policy.
-        // The consumer should configure their own CORS policy in their Program.cs.
-        // The package will use the consumer's policy via UseAuthPackage<TUser>(opt => opt.CorsPolicyName = "...")
-        // or fall back to allowing FrontendUrl if no policy name is provided.
-
         return services;
     }
 
@@ -207,7 +213,7 @@ public static class AuthExtensions
             if (applyMigrationsOnStartup)
             {
                 var db = scope.ServiceProvider.GetRequiredService<AuthDbContext<TUser>>();
-                try 
+                try
                 {
                     db.Database.Migrate();
                 }
@@ -233,13 +239,13 @@ public static class AuthExtensions
         else if (options.Cors.AllowedOrigins.Any())
         {
             app.UseCors(b => b.WithOrigins(options.Cors.AllowedOrigins.ToArray())
-                              .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
+                .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
         }
         else if (!string.IsNullOrEmpty(options.FrontendUrl))
         {
             // Fallback: allow only the frontend origin
             app.UseCors(b => b.WithOrigins(options.FrontendUrl)
-                              .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
+                .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
         }
 
         var secOpts = options.SecurityHeaders;
@@ -296,36 +302,8 @@ public static class AuthExtensions
         // Change Password
         authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
 
-        // Social Providers - Resolving only inside the request delegate
-        if (options.Google.Enabled)
-        {
-            group.MapGet("/google", (string? returnUrl, HttpContext context) => 
-            {
-                var p = context.RequestServices.GetServices<I0AuthProvider>().First(x => x.ProviderName == "Google");
-                return Results.Redirect(p.GetAuthorizationUrl(returnUrl ?? ""));
-            });
-
-            group.MapGet("/google/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
-            {
-                try
-                {
-                    var p = context.RequestServices.GetServices<I0AuthProvider>().First(x => x.ProviderName == "Google");
-                    var socialUser = await p.ExchangeCodeAsync(code);
-                    var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context));
-
-                    if (!authResult.Success) return GoogleRedirect(state, "login_failed", opt.Value);
-
-                    if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
-                        AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
-
-                    return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
-                }
-                catch (Exception)
-                {
-                    return GoogleRedirect(state, "social_auth_error", opt.Value);
-                }
-            });
-        }
+        // Social Providers
+        MapSocialAuthEndpoints<TUser>(group, options);
 
         // Pass Reset
         if (options.PasswordReset.Enabled)
@@ -341,6 +319,58 @@ public static class AuthExtensions
         group.MapPost("/mfa/verify", HandleMfaVerify<TUser>);
 
         return endpoints;
+    }
+
+    private static void MapSocialAuthEndpoints<TUser>(RouteGroupBuilder group, AuthPackageOptions options)
+        where TUser : BaseAuthUser, new()
+    {
+        if (!options.OAuth.Enabled) return;
+
+        var providers = new[] { "Google", "GitHub", "Facebook", "Apple" };
+
+        foreach (var providerName in providers)
+        {
+            var providerEnabled = providerName switch
+            {
+                "Google" => options.OAuth.Google.Enabled,
+                "GitHub" => options.OAuth.GitHub.Enabled,
+                "Facebook" => options.OAuth.Facebook.Enabled,
+                "Apple" => options.OAuth.Apple.Enabled,
+                _ => false
+            };
+
+            if (providerEnabled)
+            {
+                var lowerName = providerName.ToLowerInvariant();
+
+                group.MapGet($"/{lowerName}", (string? returnUrl, HttpContext context) =>
+                {
+                    var p = context.RequestServices.GetServices<I0AuthProvider>().First(x => x.ProviderName == providerName);
+                    return Results.Redirect(p.GetAuthorizationUrl(returnUrl ?? ""));
+                });
+
+                group.MapGet($"/{lowerName}/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+                {
+                    try
+                    {
+                        var p = context.RequestServices.GetServices<I0AuthProvider>().First(x => x.ProviderName == providerName);
+                        var socialUser = await p.ExchangeCodeAsync(code);
+                        var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context));
+
+                        if (!authResult.Success) return OAuthRedirect(state, "login_failed", opt.Value);
+
+                        if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                            AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+
+                        return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
+                    }
+                    catch (Exception)
+                    {
+                        return OAuthRedirect(state, "social_auth_error", opt.Value);
+                    }
+                });
+            }
+        }
     }
 
     private static async Task<IResult> HandleMfaSetup<TUser>(IAuthService<TUser> authService, HttpContext context)
@@ -441,7 +471,7 @@ public static class AuthExtensions
     private static RequestMetadata GetMetadata(HttpContext context) =>
         new(context.Connection.RemoteIpAddress?.ToString(), context.Request.Headers["User-Agent"].ToString());
 
-    private static IResult GoogleRedirect(string? returnUrl, string error, AuthPackageOptions opt)
+    private static IResult OAuthRedirect(string? returnUrl, string error, AuthPackageOptions opt)
     {
         var url = GetFinalRedirectUrl(returnUrl, opt);
         return Results.Redirect($"{url}{(url.Contains('?') ? "&" : "?")}error={error}");
@@ -478,19 +508,19 @@ public static class AuthExtensions
 
     private static void AppendRefreshTokenCookie(HttpResponse response, string token, AuthPackageOptions options)
     {
-        var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch 
-        { 
-            "strict" => SameSiteMode.Strict, 
-            "lax" => SameSiteMode.Lax, 
-            "none" => SameSiteMode.None, 
-            _ => SameSiteMode.Strict 
+        var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch
+        {
+            "strict" => SameSiteMode.Strict,
+            "lax" => SameSiteMode.Lax,
+            "none" => SameSiteMode.None,
+            _ => SameSiteMode.Strict
         };
 
         response.Cookies.Append(options.Cookie.CookieName, token, new CookieOptions
         {
-            HttpOnly = options.Cookie.HttpOnly, 
+            HttpOnly = options.Cookie.HttpOnly,
             Secure = sameSiteMode == SameSiteMode.None || options.Cookie.Secure, // Must be Secure if SameSite=None
-            SameSite = sameSiteMode, 
+            SameSite = sameSiteMode,
             Expires = DateTimeOffset.UtcNow.AddDays(options.RefreshToken.ExpiryDays),
             IsEssential = true
         });
