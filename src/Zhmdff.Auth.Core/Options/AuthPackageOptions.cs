@@ -2,6 +2,16 @@ using Microsoft.Extensions.Configuration;
 
 namespace Zhmdff.Auth;
 
+public enum AuthPreset
+{
+    /// <summary>Everyone can register and login.</summary>
+    Public,
+    /// <summary>Only SuperAdmin can register users. Everyone can login.</summary>
+    Restricted,
+    /// <summary>Strictly only SuperAdmin can login. Registration disabled.</summary>
+    Solo
+}
+
 public class AuthPackageOptions
 {
     /// <summary>
@@ -23,6 +33,11 @@ public class AuthPackageOptions
 
     public static void BindFromEnvironment(AuthPackageOptions opt, IConfiguration config)
     {
+        // Preset
+        var preset = Get(config, "Auth:Preset", "AUTH_PRESET");
+        if (!string.IsNullOrEmpty(preset) && Enum.TryParse<AuthPreset>(preset, true, out var p))
+            opt.Preset = p;
+
         // JWT
         var jwtSecret = Get(config, "Auth:Jwt:SecretKey", "AUTH_JWT_SECRET");
         if (!string.IsNullOrEmpty(jwtSecret)) opt.Jwt.SecretKey = jwtSecret;
@@ -114,19 +129,72 @@ public class AuthPackageOptions
         if (!string.IsNullOrEmpty(bcryptWork) && int.TryParse(bcryptWork, out var work))
             opt.Password.BcryptWorkFactor = work;
 
+        // OAuth Master Toggle
+        var oauthEnabled = Get(config, "Auth:OAuth:Enabled", "AUTH_OAUTH_ENABLED");
+        if (!string.IsNullOrEmpty(oauthEnabled) && bool.TryParse(oauthEnabled, out var oaEnabled))
+            opt.OAuth.Enabled = oaEnabled;
+
         // Google OAuth
-        var googleEnabled = Get(config, "Auth:Google:Enabled", "AUTH_GOOGLE_ENABLED");
+        var googleEnabled = Get(config, "Auth:OAuth:Google:Enabled", "AUTH_GOOGLE_ENABLED");
         if (!string.IsNullOrEmpty(googleEnabled) && bool.TryParse(googleEnabled, out var gEnabled))
-            opt.Google.Enabled = gEnabled;
+            opt.OAuth.Google.Enabled = gEnabled;
 
-        var gClientId = Get(config, "Auth:Google:ClientId", "AUTH_GOOGLE_CLIENT_ID");
-        if (!string.IsNullOrEmpty(gClientId)) opt.Google.ClientId = gClientId;
+        var gClientId = Get(config, "Auth:OAuth:Google:ClientId", "AUTH_GOOGLE_CLIENT_ID");
+        if (!string.IsNullOrEmpty(gClientId)) opt.OAuth.Google.ClientId = gClientId;
 
-        var gClientSecret = Get(config, "Auth:Google:ClientSecret", "AUTH_GOOGLE_CLIENT_SECRET");
-        if (!string.IsNullOrEmpty(gClientSecret)) opt.Google.ClientSecret = gClientSecret;
+        var gClientSecret = Get(config, "Auth:OAuth:Google:ClientSecret", "AUTH_GOOGLE_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(gClientSecret)) opt.OAuth.Google.ClientSecret = gClientSecret;
 
-        var gRedirectUri = Get(config, "Auth:Google:RedirectUri", "AUTH_GOOGLE_REDIRECT_URI");
-        if (!string.IsNullOrEmpty(gRedirectUri)) opt.Google.RedirectUri = gRedirectUri;
+        var gRedirectUri = Get(config, "Auth:OAuth:Google:RedirectUri", "AUTH_GOOGLE_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(gRedirectUri)) opt.OAuth.Google.RedirectUri = gRedirectUri;
+
+        // GitHub OAuth
+        var githubEnabled = Get(config, "Auth:OAuth:GitHub:Enabled", "AUTH_GITHUB_ENABLED");
+        if (!string.IsNullOrEmpty(githubEnabled) && bool.TryParse(githubEnabled, out var ghEnabled))
+            opt.OAuth.GitHub.Enabled = ghEnabled;
+
+        var ghClientId = Get(config, "Auth:OAuth:GitHub:ClientId", "AUTH_GITHUB_CLIENT_ID");
+        if (!string.IsNullOrEmpty(ghClientId)) opt.OAuth.GitHub.ClientId = ghClientId;
+
+        var ghClientSecret = Get(config, "Auth:OAuth:GitHub:ClientSecret", "AUTH_GITHUB_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(ghClientSecret)) opt.OAuth.GitHub.ClientSecret = ghClientSecret;
+
+        var ghRedirectUri = Get(config, "Auth:OAuth:GitHub:RedirectUri", "AUTH_GITHUB_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(ghRedirectUri)) opt.OAuth.GitHub.RedirectUri = ghRedirectUri;
+
+        // Facebook OAuth
+        var facebookEnabled = Get(config, "Auth:OAuth:Facebook:Enabled", "AUTH_FACEBOOK_ENABLED");
+        if (!string.IsNullOrEmpty(facebookEnabled) && bool.TryParse(facebookEnabled, out var fbEnabled))
+            opt.OAuth.Facebook.Enabled = fbEnabled;
+
+        var fbClientId = Get(config, "Auth:OAuth:Facebook:ClientId", "AUTH_FACEBOOK_CLIENT_ID");
+        if (!string.IsNullOrEmpty(fbClientId)) opt.OAuth.Facebook.ClientId = fbClientId;
+
+        var fbClientSecret = Get(config, "Auth:OAuth:Facebook:ClientSecret", "AUTH_FACEBOOK_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(fbClientSecret)) opt.OAuth.Facebook.ClientSecret = fbClientSecret;
+
+        var fbRedirectUri = Get(config, "Auth:OAuth:Facebook:RedirectUri", "AUTH_FACEBOOK_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(fbRedirectUri)) opt.OAuth.Facebook.RedirectUri = fbRedirectUri;
+
+        // Apple OAuth
+        var appleEnabled = Get(config, "Auth:OAuth:Apple:Enabled", "AUTH_APPLE_ENABLED");
+        if (!string.IsNullOrEmpty(appleEnabled) && bool.TryParse(appleEnabled, out var aEnabled))
+            opt.OAuth.Apple.Enabled = aEnabled;
+
+        var aClientId = Get(config, "Auth:OAuth:Apple:ClientId", "AUTH_APPLE_CLIENT_ID");
+        if (!string.IsNullOrEmpty(aClientId)) opt.OAuth.Apple.ClientId = aClientId;
+
+        var aTeamId = Get(config, "Auth:OAuth:Apple:TeamId", "AUTH_APPLE_TEAM_ID");
+        if (!string.IsNullOrEmpty(aTeamId)) opt.OAuth.Apple.TeamId = aTeamId;
+
+        var aKeyId = Get(config, "Auth:OAuth:Apple:KeyId", "AUTH_APPLE_KEY_ID");
+        if (!string.IsNullOrEmpty(aKeyId)) opt.OAuth.Apple.KeyId = aKeyId;
+
+        var aPrivateKey = Get(config, "Auth:OAuth:Apple:PrivateKey", "AUTH_APPLE_PRIVATE_KEY");
+        if (!string.IsNullOrEmpty(aPrivateKey)) opt.OAuth.Apple.PrivateKey = aPrivateKey;
+
+        var aRedirectUri = Get(config, "Auth:OAuth:Apple:RedirectUri", "AUTH_APPLE_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(aRedirectUri)) opt.OAuth.Apple.RedirectUri = aRedirectUri;
 
         // Role Options
         var allowMultipleRoles = Get(config, "Auth:Role:AllowMultipleRoles", "AUTH_ROLE_ALLOW_MULTIPLE");
@@ -274,6 +342,7 @@ public class AuthPackageOptions
         }
     }
 
+    public AuthPreset Preset { get; set; } = AuthPreset.Public;
     public JwtOptions Jwt { get; set; } = new();
     public RefreshTokenOptions RefreshToken { get; set; } = new();
     public RegisterOptions Register { get; set; } = new();
@@ -285,7 +354,7 @@ public class AuthPackageOptions
     public SuperAdminOptions SuperAdmin { get; set; } = new();
     public EmergencyAccessOptions EmergencyAccess { get; set; } = new();
     public DatabaseOptions Database { get; set; } = new();
-    public GoogleOAuthOptions Google { get; set; } = new();
+    public OAuthOptions OAuth { get; set; } = new();
     public RoleOptions Role { get; set; } = new();
     public SecurityHeadersOptions SecurityHeaders { get; set; } = new();
     public PasswordResetOptions PasswordReset { get; set; } = new();
@@ -322,7 +391,7 @@ public class AuthPackageOptions
 
     /// <summary>
     /// Base URL of the backend application. Used to construct OAuth callback URLs
-    /// when <c>Auth:Google:RedirectUri</c> is not explicitly set.
+    /// when <c>Auth:OAuth:Google:RedirectUri</c> is not explicitly set.
     /// Hierarchical key: <c>Auth:BackendUrl</c> | Flat/env key: <c>AUTH_BACKEND_URL</c>
     /// </summary>
     public string BackendUrl { get; set; } = string.Empty;
@@ -474,6 +543,31 @@ public class EmergencyAccessOptions
 
     /// <summary>Token TTL in minutes (default: 5 minutes)</summary>
     public int TokenExpiryMinutes { get; set; } = 5;
+
+    /// <summary>Allowed requests per window (default: 3)</summary>
+    public int PermitLimit { get; set; } = 3;
+
+    /// <summary>Window length in seconds (default: 300)</summary>
+    public int WindowSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Comma-delimited IP allow-list. Emergency endpoint rejects calls from IPs not listed.
+    /// </summary>
+    public List<string> AllowedIps { get; set; } = new();
+}
+
+public class OAuthOptions
+{
+    /// <summary>
+    /// Master toggle for all social providers. If false, no social login routes are mapped.
+    /// Hierarchical key: <c>Auth:OAuth:Enabled</c> | Flat/env key: <c>AUTH_OAUTH_ENABLED</c>
+    /// </summary>
+    public bool Enabled { get; set; } = false;
+
+    public GoogleOAuthOptions Google { get; set; } = new();
+    public GitHubOAuthOptions GitHub { get; set; } = new();
+    public FacebookOAuthOptions Facebook { get; set; } = new();
+    public AppleOAuthOptions Apple { get; set; } = new();
 }
 
 public class GoogleOAuthOptions
@@ -481,6 +575,33 @@ public class GoogleOAuthOptions
     public bool Enabled { get; set; } = false;
     public string ClientId { get; set; } = string.Empty;
     public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
+    public int StateExpiryMinutes { get; set; } = 5;
+}
+
+public class GitHubOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
+}
+
+public class FacebookOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
+}
+
+public class AppleOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty; // Services ID
+    public string TeamId { get; set; } = string.Empty;
+    public string keyId { get; set; } = string.Empty;
+    public string PrivateKey { get; set; } = string.Empty; // .p8 file content
     public string? RedirectUri { get; set; }
 }
 
@@ -517,16 +638,16 @@ public class SecurityHeadersOptions
 public class PasswordResetOptions
 {
     /// <summary>
-    /// Whether the forgot/reset password feature is enabled (default: true).
+    /// Whether the forgot/reset password feature is enabled (default: false).
     /// Hierarchical key: <c>Auth:PasswordReset:Enabled</c> | Flat/env key: <c>AUTH_PASSWORD_RESET_ENABLED</c>
     /// </summary>
-    public bool Enabled { get; set; } = true;
+    public bool Enabled { get; set; } = false;
 
     /// <summary>
-    /// Supported providers: <c>"mailgun"</c> or <c>"brevo"</c> (default: <c>"mailgun"</c>).
+    /// Supported providers: <c>"mailgun"</c>, <c>"brevo"</c>, or <c>"smtp"</c> (default: <c>"smtp"</c>).
     /// Hierarchical key: <c>Auth:PasswordReset:MailProvider</c> | Flat/env key: <c>AUTH_MAIL_PROVIDER</c>
     /// </summary>
-    public string MailProvider { get; set; } = "mailgun";
+    public string MailProvider { get; set; } = "smtp";
 
     /// <summary>
     /// Brevo API key.
