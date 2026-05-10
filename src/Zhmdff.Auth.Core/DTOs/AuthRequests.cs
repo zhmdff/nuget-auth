@@ -26,7 +26,10 @@ public record RegisterRequest(
     string? PhoneNumber = null,
 
     [property: MaxLength(256, ErrorMessage = "UserName cannot exceed 256 characters.")]
-    string? UserName = null);
+    string? UserName = null,
+
+    [property: MaxLength(500, ErrorMessage = "ProfilePhotoUrl cannot exceed 500 characters.")]
+    string? ProfilePhotoUrl = null);
 
 public record LoginRequest(
     [property: Required(ErrorMessage = "Identifier is required.")]
@@ -72,7 +75,23 @@ public record MfaVerifyRequest(
 
     [property: Required(ErrorMessage = "Code is required.")]
     [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
-    string Code);
+    string Code)
+{
+    public record UpdateProfileRequest(
+    string? FullName = null,
+    string? ProfilePhotoUrl = null,
+    string? PhoneNumber = null);
+}
+
+public record UpdateProfileRequest(
+    [property: MaxLength(100, ErrorMessage = "FullName cannot exceed 100 characters.")]
+    string? FullName = null,
+
+    [property: MaxLength(500, ErrorMessage = "ProfilePhotoUrl cannot exceed 500 characters.")]
+    string? ProfilePhotoUrl = null,
+
+    [property: MaxLength(20, ErrorMessage = "PhoneNumber cannot exceed 20 characters.")]
+    string? PhoneNumber = null);
 
 // --- Admin Requests ---
 
