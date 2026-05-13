@@ -1,0 +1,60 @@
+using System.Security.Claims;
+using Microsoft.Extensions.Options;
+
+namespace Zhmdff.Auth;
+
+public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser, new()
+{
+    private readonly IAccountService<TUser> _accountService;
+    private readonly ITokenService<TUser> _tokenService;
+    private readonly IMfaService<TUser> _mfaService;
+    private readonly IResetService<TUser> _resetService;
+
+    public AuthService(
+        IAccountService<TUser> accountService,
+        ITokenService<TUser> tokenService,
+        IMfaService<TUser> mfaService,
+        IResetService<TUser> resetService)
+    {
+        _accountService = accountService;
+        _tokenService = tokenService;
+        _mfaService = mfaService;
+        _resetService = resetService;
+    }
+
+    public Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+        => _accountService.RegisterAsync(request, metadata, caller);
+
+    public Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
+        => _accountService.LoginAsync(request, metadata);
+
+    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
+        => _accountService.SocialLoginAsync(provider, providerUserId, email, fullName, metadata);
+
+    public Task<AuthResult> RefreshTokenAsync(string refreshToken, RequestMetadata metadata)
+        => _tokenService.RefreshTokenAsync(refreshToken, metadata);
+
+    public Task LogoutAsync(string refreshToken)
+        => _tokenService.LogoutAsync(refreshToken);
+
+    public Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata)
+        => _resetService.ForgotPasswordAsync(request, metadata);
+
+    public Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata)
+        => _resetService.ResetPasswordAsync(request, metadata);
+
+    public Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
+        => _mfaService.SetupTwoFactorAsync(userId, metadata);
+
+    public Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+        => _mfaService.VerifyTwoFactorAsync(userId, code, metadata);
+
+    public Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
+        => _accountService.UpdateProfileAsync(userId, request, metadata);
+
+    public Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata)
+        => _accountService.ChangePasswordAsync(userId, currentPassword, newPassword, metadata);
+
+    public Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)
+        => _tokenService.EmergencyLoginAsync(emergencyKey, metadata);
+}

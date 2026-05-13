@@ -1,0 +1,167 @@
+
+
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+
+namespace Zhmdff.Auth;
+
+public interface ITokenGenerator
+{
+    string GenerateAccessToken(BaseAuthUser user, IEnumerable<string> roles, IEnumerable<string> permissions, IEnumerable<Claim>? additionalClaims = null, int? overrideExpiryMinutes = null);
+    string GenerateRefreshToken();
+    string HashRefreshToken(string token);
+}
+
+public interface IPasswordHasher
+{
+    string HashPassword(string password);
+    bool VerifyPassword(string password, string hash);
+}
+
+public interface ILockoutPolicy
+{
+    bool IsLockedOut(BaseAuthUser user);
+    void RecordFailedAttempt(BaseAuthUser user);
+    void ResetAttempts(BaseAuthUser user);
+}
+
+public interface IAuditLogger
+{
+    Task LogAsync(
+        string actionType,
+        bool isSuccess,
+        string? entityName = null,
+        string? entityId = null,
+        string? failureReason = null,
+        Guid? userId = null,
+        string? ipAddress = null,
+        string? userAgent = null);
+}
+
+public interface IAuthEventHandler
+{
+    Task OnLoginSuccessAsync(BaseAuthUser user);
+    Task OnLoginFailureAsync(string identifier, string reason);
+    Task OnUserCreatedAsync(BaseAuthUser user);
+    Task OnPasswordChangedAsync(BaseAuthUser user);
+    Task OnRoleAssignedAsync(BaseAuthUser user, string roleName);
+    Task OnAccountLockedAsync(BaseAuthUser user);
+    Task OnEmergencyAccessUsedAsync(string ipAddress);
+}
+public interface IPermissionResolver
+{
+    Task<bool> HasPermissionAsync(Guid userId, string permission);
+    Task<IEnumerable<string>> GetPermissionsAsync(Guid userId);
+    bool IsSuperAdmin(IEnumerable<string> roles);
+    bool IsSuperAdmin(BaseAuthUser user);
+    Task<bool> IsSuperAdminAsync(BaseAuthUser user);
+}
+public interface IUserClaimsEnricher
+{
+    Task<IEnumerable<Claim>> EnrichAsync(BaseAuthUser user);
+}
+
+public interface IOAuthProvider
+{
+    string ProviderName { get; }
+    string GetAuthorizationUrl(string state);
+    Task<SocialUserInfo> ExchangeCodeAsync(string code);
+}
+
+public interface IRegistrationPolicy<TUser> where TUser : BaseAuthUser
+{
+    Task<Result> ValidateRegistrationAsync(RegisterRequest request, ClaimsPrincipal? caller = null);
+}
+
+public class SocialUserInfo
+{
+    public string Provider { get; set; } = string.Empty;
+    public string ProviderUserId { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? FullName { get; set; }
+}
+
+public interface IAdminService
+{
+    // Users
+    Task<Result<PagedResult<UserDto>>> GetUsersAsync(ClaimsPrincipal caller, int page, int pageSize, string? search);
+    Task<Result> SetUserStatusAsync(ClaimsPrincipal caller, Guid userId, bool isActive, Guid performedByUserId);
+    Task<Result> SoftDeleteUserAsync(ClaimsPrincipal caller, Guid userId, Guid performedByUserId);
+    Task<Result> AssignRoleToUserAsync(ClaimsPrincipal caller, Guid userId, Guid roleId, Guid performedByUserId);
+    Task<Result> RemoveRoleFromUserAsync(ClaimsPrincipal caller, Guid userId, Guid roleId, Guid performedByUserId);
+
+    // Roles
+    Task<Result<IEnumerable<Role>>> GetRolesAsync(ClaimsPrincipal caller);
+    Task<Result<Role>> CreateRoleAsync(ClaimsPrincipal caller, string name, string? description, Guid performedByUserId);
+    Task<Result> AssignPermissionToRoleAsync(ClaimsPrincipal caller, Guid roleId, Guid permissionId, Guid performedByUserId);
+    Task<Result> RemovePermissionFromRoleAsync(ClaimsPrincipal caller, Guid roleId, Guid permissionId, Guid performedByUserId);
+
+    // Permissions
+    Task<Result<IEnumerable<Permission>>> GetPermissionsAsync(ClaimsPrincipal caller);
+    Task<Result<Permission>> CreatePermissionAsync(ClaimsPrincipal caller, string name, string? description, Guid performedByUserId);
+
+    // Audit
+    Task<Result<PagedResult<AuditLog>>> GetAuditLogsAsync(ClaimsPrincipal caller, AuditLogQuery query);
+}
+
+public class PagedResult<T>
+{
+    public IEnumerable<T> Items { get; set; } = Enumerable.Empty<T>();
+    public int TotalCount { get; set; }
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+
+    public PagedResult() { }
+    public PagedResult(IEnumerable<T> items, int totalCount, int page, int pageSize)
+    {
+        Items = items;
+        TotalCount = totalCount;
+        Page = page;
+        PageSize = pageSize;
+    }
+}
+
+public class Result
+{
+    public bool Success { get; set; }
+    public string? ErrorMessage { get; set; }
+
+    public Result() { }
+    public Result(bool success, string? errorMessage = null)
+    {
+        Success = success;
+        ErrorMessage = errorMessage;
+    }
+
+    public static Result Succeeded() => new(true);
+    public static Result Failure(string error) => new(false, error);
+    public static T FromValidation<T>(Dictionary<string, string[]> errors) where T : Result, new()
+    {
+        return new T
+        {
+            Success = false,
+            ErrorMessage = string.Join(", ", errors.Values.SelectMany(v => v))
+        };
+    }
+}
+
+public class Result<T> : Result
+{
+    public T? Data { get; set; }
+
+    public Result() { }
+    public Result(bool success, T? data = default, string? errorMessage = null) : base(success, errorMessage)
+    {
+        Data = data;
+    }
+
+    public static Result<T> Succeeded(T data) => new(true, data);
+    public static new Result<T> Failure(string error) => new(false, default, error);
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RoleAction
+{
+    Assign,
+    Remove
+}

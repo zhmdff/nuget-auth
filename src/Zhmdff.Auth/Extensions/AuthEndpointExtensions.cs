@@ -1,0 +1,293 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
+using System.Security.Claims;
+
+namespace Zhmdff.Auth;
+
+public static class AuthEndpointExtensions
+{
+    public static IEndpointRouteBuilder MapAuthEndpointsInternal<TUser>(this IEndpointRouteBuilder endpoints)
+        where TUser : BaseAuthUser, new()
+    {
+        var group = endpoints.MapGroup("/auth").WithMetadata(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
+
+        AuthPackageOptions options;
+        using (var scope = endpoints.ServiceProvider.CreateScope())
+        {
+            options = scope.ServiceProvider.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
+        }
+
+        if (options.RateLimit.EnableRateLimiting) group.RequireRateLimiting("AuthPolicy");
+
+        var authGroup = endpoints.MapGroup("/auth").RequireAuthorization();
+
+        MapIdentityEndpoints<TUser>(group);
+        MapPasswordManagementEndpoints<TUser>(group, authGroup, options);
+        MapMfaEndpoints<TUser>(group, authGroup);
+        MapSocialAuthEndpoints<TUser>(group, options);
+
+        return endpoints;
+    }
+
+    private static void MapIdentityEndpoints<TUser>(IEndpointRouteBuilder group)
+        where TUser : BaseAuthUser, new()
+    {
+        group.MapPost("/register", HandleRegister<TUser>);
+        group.MapPost("/login", HandleLogin<TUser>);
+        group.MapPost("/refresh", HandleRefresh<TUser>);
+        group.MapPost("/logout", HandleLogout<TUser>);
+    }
+
+    private static void MapPasswordManagementEndpoints<TUser>(IEndpointRouteBuilder group, IEndpointRouteBuilder authGroup, AuthPackageOptions options)
+        where TUser : BaseAuthUser, new()
+    {
+        authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
+        authGroup.MapPut("/profile", HandleUpdateProfile<TUser>);
+
+        if (options.PasswordReset.Enabled)
+        {
+            group.MapPost("/forgot-password", async (ForgotPasswordRequest request, IAuthService<TUser> authService, HttpContext context) =>
+                Results.Ok(await authService.ForgotPasswordAsync(request, GetMetadata(context))));
+            group.MapPost("/reset-password", HandleResetPassword<TUser>);
+        }
+    }
+
+    private static void MapMfaEndpoints<TUser>(IEndpointRouteBuilder group, IEndpointRouteBuilder authGroup)
+        where TUser : BaseAuthUser, new()
+    {
+        authGroup.MapPost("/mfa/setup", HandleMfaSetup<TUser>);
+        group.MapPost("/mfa/verify", HandleMfaVerify<TUser>);
+    }
+
+    private static void MapSocialAuthEndpoints<TUser>(IEndpointRouteBuilder group, AuthPackageOptions options)
+        where TUser : BaseAuthUser, new()
+    {
+        if (!options.OAuth.Enabled) return;
+
+        var providers = new[] { "Google", "GitHub", "Facebook", "Apple" };
+
+        foreach (var providerName in providers)
+        {
+            var providerEnabled = providerName switch
+            {
+                "Google" => options.OAuth.Google.Enabled,
+                "GitHub" => options.OAuth.GitHub.Enabled,
+                "Facebook" => options.OAuth.Facebook.Enabled,
+                "Apple" => options.OAuth.Apple.Enabled,
+                _ => false
+            };
+
+            if (providerEnabled)
+            {
+                var lowerName = providerName.ToLowerInvariant();
+
+                group.MapGet($"/{lowerName}", (string? returnUrl, HttpContext context) =>
+                {
+                    var p = context.RequestServices.GetServices<IOAuthProvider>().First(x => x.ProviderName == providerName);
+                    return Results.Redirect(p.GetAuthorizationUrl(returnUrl ?? ""));
+                });
+
+                group.MapGet($"/{lowerName}/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+                {
+                    try
+                    {
+                        var p = context.RequestServices.GetServices<IOAuthProvider>().First(x => x.ProviderName == providerName);
+                        var socialUser = await p.ExchangeCodeAsync(code);
+                        var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context));
+
+                        if (!authResult.Success) return OAuthRedirect(state, "login_failed", opt.Value);
+
+                        if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                            AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+
+                        return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
+                    }
+                    catch (Exception)
+                    {
+                        return OAuthRedirect(state, "social_auth_error", opt.Value);
+                    }
+                });
+            }
+        }
+    }
+
+    private static async Task<IResult> HandleMfaSetup<TUser>(IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.SetupTwoFactorAsync(guid, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleMfaVerify<TUser>(MfaVerifyRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.VerifyTwoFactorAsync(request.UserId, request.Code, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleRegister<TUser>(RegisterRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.RegisterAsync(request, GetMetadata(context), context.User);
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleLogin<TUser>(LoginRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.LoginAsync(request, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleRefresh<TUser>(IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var refreshToken = await ExtractRefreshTokenAsync(context, opt.Value);
+        if (string.IsNullOrEmpty(refreshToken)) return Results.BadRequest(new { error = "Refresh token missing" });
+
+        var result = await authService.RefreshTokenAsync(refreshToken, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleLogout<TUser>(IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        string? refreshToken = null;
+        if (opt.Value.Cookie.UseCookies)
+        {
+            context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
+            context.Response.Cookies.Delete(opt.Value.Cookie.CookieName);
+        }
+
+        if (!string.IsNullOrEmpty(refreshToken)) await authService.LogoutAsync(refreshToken);
+        return Results.Ok();
+    }
+
+    private static async Task<IResult> HandleChangePassword<TUser>(ChangePasswordRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.ChangePasswordAsync(guid, request.CurrentPassword, request.NewPassword, GetMetadata(context));
+        return result.Success ? Results.Ok() : Results.BadRequest(new { error = result.ErrorMessage });
+    }
+
+    private static async Task<IResult> HandleUpdateProfile<TUser>(UpdateProfileRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.UpdateProfileAsync(guid, request, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleResetPassword<TUser>(ResetPasswordRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.ResetPasswordAsync(request, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static RequestMetadata GetMetadata(HttpContext context) =>
+        new(context.Connection.RemoteIpAddress?.ToString(), context.Request.Headers["User-Agent"].ToString());
+
+    private static IResult OAuthRedirect(string? returnUrl, string error, AuthPackageOptions opt)
+    {
+        var url = GetFinalRedirectUrl(returnUrl, opt);
+        return Results.Redirect($"{url}{(url.Contains('?') ? "&" : "?")}error={error}");
+    }
+
+    private static string GetFinalRedirectUrl(string? returnUrl, AuthPackageOptions opt)
+    {
+        var baseUrl = string.IsNullOrWhiteSpace(opt.FrontendUrl) ? "/" : opt.FrontendUrl.TrimEnd('/');
+
+        if (string.IsNullOrEmpty(returnUrl)) return baseUrl;
+
+        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var uri))
+        {
+            if (!string.IsNullOrEmpty(opt.FrontendUrl))
+            {
+                var frontendUri = new Uri(opt.FrontendUrl);
+                if (uri.Host.Equals(frontendUri.Host, StringComparison.OrdinalIgnoreCase))
+                {
+                    return returnUrl;
+                }
+            }
+            return baseUrl;
+        }
+
+        if (returnUrl.StartsWith('/'))
+        {
+            return baseUrl == "/" ? returnUrl : $"{baseUrl}{returnUrl}";
+        }
+
+        return baseUrl;
+    }
+
+    private static void AppendRefreshTokenCookie(HttpResponse response, string token, AuthPackageOptions options)
+    {
+        var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch
+        {
+            "strict" => SameSiteMode.Strict,
+            "lax" => SameSiteMode.Lax,
+            "none" => SameSiteMode.None,
+            _ => SameSiteMode.Lax
+        };
+
+        response.Cookies.Append(options.Cookie.CookieName, token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = sameSiteMode,
+            Expires = DateTimeOffset.UtcNow.AddDays(options.RefreshToken.ExpiryDays),
+            IsEssential = true
+        });
+    }
+
+    private static async Task<string?> ExtractRefreshTokenAsync(HttpContext context, AuthPackageOptions options)
+    {
+        if (options.Cookie.UseCookies && context.Request.Cookies.TryGetValue(options.Cookie.CookieName, out var cookieToken))
+            return cookieToken;
+
+        if (!options.Cookie.UseCookies)
+        {
+            try
+            {
+                var body = await context.Request.ReadFromJsonAsync<RefreshRequest>();
+                return body?.RefreshToken;
+            }
+            catch (Exception ex)
+            {
+                var loggerFactory = context.RequestServices.GetService<ILoggerFactory>();
+                var logger = loggerFactory?.CreateLogger("Zhmdff.Auth.Endpoints");
+                logger?.LogTrace(ex, "Failed to extract refresh token from request body.");
+            }
+        }
+
+        return null;
+    }
+}

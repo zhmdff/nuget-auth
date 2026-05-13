@@ -1,0 +1,733 @@
+using Microsoft.Extensions.Configuration;
+
+namespace Zhmdff.Auth;
+
+public enum AuthPreset
+{
+    /// <summary>Everyone can register and login.</summary>
+    Public,
+    /// <summary>Only SuperAdmin can register users. Everyone can login.</summary>
+    Restricted,
+    /// <summary>Strictly only SuperAdmin can login. Registration disabled.</summary>
+    Solo
+}
+
+public class AuthPackageOptions
+{
+    /// <summary>
+    /// Binds configuration values from three sources with fallback priority:
+    /// 1. Hierarchical appsettings.json (e.g. "Auth:Jwt:SecretKey")
+    /// 2. Flat appsettings.json (e.g. "AUTH_JWT_SECRET")
+    /// 3. Environment variables (e.g. AUTH_JWT_SECRET)
+    /// This allows consumers to use whichever configuration style they prefer.
+    /// </summary>
+    private static string? Get(string key, IConfiguration config) =>
+        config[key] ?? Environment.GetEnvironmentVariable(key);
+
+    /// <summary>
+    /// Reads a configuration value, preferring hierarchical key first, then flat key, then env var.
+    /// Example: Get(config, "Auth:Jwt:SecretKey", "AUTH_JWT_SECRET")
+    /// </summary>
+    private static string? Get(IConfiguration config, string hierarchicalKey, string flatEnvKey) =>
+        config[hierarchicalKey] ?? Get(flatEnvKey, config);
+    public static void BindFromEnvironment(AuthPackageOptions opt, IConfiguration config)
+    {
+        // Preset
+        var preset = Get(config, "Auth:Preset", "AUTH_PRESET");
+        if (!string.IsNullOrEmpty(preset) && Enum.TryParse<AuthPreset>(preset, true, out var p))
+            opt.Preset = p;
+
+        // JWT
+        var jwtSecret = Get(config, "Auth:Jwt:SecretKey", "AUTH_JWT_SECRET");
+        if (!string.IsNullOrEmpty(jwtSecret)) opt.Jwt.SecretKey = jwtSecret;
+
+        var jwtIssuer = Get(config, "Auth:Jwt:Issuer", "AUTH_JWT_ISSUER");
+        if (!string.IsNullOrEmpty(jwtIssuer)) opt.Jwt.Issuer = jwtIssuer;
+
+        var jwtAudience = Get(config, "Auth:Jwt:Audience", "AUTH_JWT_AUDIENCE");
+        if (!string.IsNullOrEmpty(jwtAudience)) opt.Jwt.Audience = jwtAudience;
+
+        if (int.TryParse(
+        Get(config, "Auth:Jwt:ExpiryMinutes", "AUTH_JWT_EXP_MINUTES"),
+        out var jwtExp)) opt.Jwt.ExpiryMinutes = jwtExp;
+
+        // Refresh Token
+        if (int.TryParse(
+        Get(config, "Auth:RefreshToken:ExpiryDays", "AUTH_REFRESH_TOKEN_EXP_DAYS"),
+        out var rtDays)) opt.RefreshToken.ExpiryDays = rtDays;
+
+        if (int.TryParse(
+        Get(config, "Auth:RefreshToken:TokenCleanupIntervalHours", "AUTH_TOKEN_CLEANUP_INTERVAL_HOURS"),
+        out var cleanupHours)) opt.RefreshToken.TokenCleanupIntervalHours = cleanupHours;
+
+        // Database
+        var dbProvider = Get(config, "Auth:Database:Provider", "AUTH_DB_PROVIDER");
+        if (!string.IsNullOrEmpty(dbProvider)) opt.Database.Provider = dbProvider;
+
+        var dbConnStr = Get(config, "Auth:Database:ConnectionString", "AUTH_DB_CONNECTION_STRING");
+        if (!string.IsNullOrEmpty(dbConnStr)) opt.Database.ConnectionString = dbConnStr;
+
+        var dbMigAsm = Get(config, "Auth:Database:MigrationsAssembly", "AUTH_DB_MIGRATIONS_ASSEMBLY");
+        if (!string.IsNullOrEmpty(dbMigAsm)) opt.Database.MigrationsAssembly = dbMigAsm;
+
+        // SuperAdmin
+        var saUser = Get(config, "Auth:SuperAdmin:Username", "AUTH_SUPERADMIN_USERNAME");
+        if (!string.IsNullOrEmpty(saUser)) opt.SuperAdmin.Username = saUser;
+
+        var saEmail = Get(config, "Auth:SuperAdmin:Email", "AUTH_SUPERADMIN_EMAIL");
+        if (!string.IsNullOrEmpty(saEmail)) opt.SuperAdmin.Email = saEmail;
+
+        var saPhone = Get(config, "Auth:SuperAdmin:Phone", "AUTH_SUPERADMIN_PHONE");
+        if (!string.IsNullOrEmpty(saPhone)) opt.SuperAdmin.Phone = saPhone;
+
+        var saPass = Get(config, "Auth:SuperAdmin:Password", "AUTH_SUPERADMIN_PASSWORD");
+        if (!string.IsNullOrEmpty(saPass)) opt.SuperAdmin.Password = saPass;
+
+        var saCreate = Get(config, "Auth:SuperAdmin:CreateIfNotExists", "AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS");
+        if (!string.IsNullOrEmpty(saCreate) && bool.TryParse(saCreate, out var createSa))
+            opt.SuperAdmin.CreateIfNotExists = createSa;
+
+        // ENV Secret
+        var envSecret = Get(config, "Auth:EnvSecret", "AUTH_ENV_SECRET");
+        if (!string.IsNullOrEmpty(envSecret)) opt.EnvSecret = envSecret;
+
+        // Project ID
+        var projectId = Get(config, "Auth:ProjectId", "AUTH_PROJECT_ID");
+        if (!string.IsNullOrEmpty(projectId)) opt.ProjectId = projectId;
+
+        // Emergency Access
+        var emergEnabled = Get(config, "Auth:EmergencyAccess:Enabled", "AUTH_EMERGENCY_ACCESS_ENABLED");
+        if (!string.IsNullOrEmpty(emergEnabled) && bool.TryParse(emergEnabled, out var eEnabled))
+            opt.EmergencyAccess.Enabled = eEnabled;
+
+        var emergKey = Get(config, "Auth:EmergencyAccess:Key", "AUTH_EMERGENCY_ACCESS_KEY");
+        if (!string.IsNullOrEmpty(emergKey)) opt.EmergencyAccess.Key = emergKey;
+
+        // Password Policy
+        if (int.TryParse(
+        Get(config, "Auth:Password:MinLength", "AUTH_PASSWORD_MIN_LENGTH"),
+        out var minLen)) opt.Password.MinLength = minLen;
+
+        var reqUpper = Get(config, "Auth:Password:RequireUppercase", "AUTH_PASSWORD_REQUIRE_UPPERCASE");
+        if (!string.IsNullOrEmpty(reqUpper) && bool.TryParse(reqUpper, out var upper))
+            opt.Password.RequireUppercase = upper;
+
+        var reqLower = Get(config, "Auth:Password:RequireLowercase", "AUTH_PASSWORD_REQUIRE_LOWERCASE");
+        if (!string.IsNullOrEmpty(reqLower) && bool.TryParse(reqLower, out var lower))
+            opt.Password.RequireLowercase = lower;
+
+        var reqDigit = Get(config, "Auth:Password:RequireDigit", "AUTH_PASSWORD_REQUIRE_DIGIT");
+        if (!string.IsNullOrEmpty(reqDigit) && bool.TryParse(reqDigit, out var digit))
+            opt.Password.RequireDigit = digit;
+
+        var reqSpecial = Get(config, "Auth:Password:RequireSpecialChar", "AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR");
+        if (!string.IsNullOrEmpty(reqSpecial) && bool.TryParse(reqSpecial, out var special))
+            opt.Password.RequireSpecialChar = special;
+
+        var bcryptWork = Get(config, "Auth:Password:BcryptWorkFactor", "AUTH_BCRYPT_WORK_FACTOR");
+        if (!string.IsNullOrEmpty(bcryptWork) && int.TryParse(bcryptWork, out var work))
+            opt.Password.BcryptWorkFactor = work;
+
+        // OAuth Master Toggle
+        var oauthEnabled = Get(config, "Auth:OAuth:Enabled", "AUTH_OAUTH_ENABLED");
+        if (!string.IsNullOrEmpty(oauthEnabled) && bool.TryParse(oauthEnabled, out var oaEnabled))
+            opt.OAuth.Enabled = oaEnabled;
+
+        // Google OAuth
+        var googleEnabled = Get(config, "Auth:OAuth:Google:Enabled", "AUTH_GOOGLE_ENABLED");
+        if (!string.IsNullOrEmpty(googleEnabled) && bool.TryParse(googleEnabled, out var gEnabled))
+            opt.OAuth.Google.Enabled = gEnabled;
+
+        var gClientId = Get(config, "Auth:OAuth:Google:ClientId", "AUTH_GOOGLE_CLIENT_ID");
+        if (!string.IsNullOrEmpty(gClientId)) opt.OAuth.Google.ClientId = gClientId;
+
+        var gClientSecret = Get(config, "Auth:OAuth:Google:ClientSecret", "AUTH_GOOGLE_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(gClientSecret)) opt.OAuth.Google.ClientSecret = gClientSecret;
+
+        var gRedirectUri = Get(config, "Auth:OAuth:Google:RedirectUri", "AUTH_GOOGLE_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(gRedirectUri)) opt.OAuth.Google.RedirectUri = gRedirectUri;
+
+        // GitHub OAuth
+        var githubEnabled = Get(config, "Auth:OAuth:GitHub:Enabled", "AUTH_GITHUB_ENABLED");
+        if (!string.IsNullOrEmpty(githubEnabled) && bool.TryParse(githubEnabled, out var ghEnabled))
+            opt.OAuth.GitHub.Enabled = ghEnabled;
+
+        var ghClientId = Get(config, "Auth:OAuth:GitHub:ClientId", "AUTH_GITHUB_CLIENT_ID");
+        if (!string.IsNullOrEmpty(ghClientId)) opt.OAuth.GitHub.ClientId = ghClientId;
+
+        var ghClientSecret = Get(config, "Auth:OAuth:GitHub:ClientSecret", "AUTH_GITHUB_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(ghClientSecret)) opt.OAuth.GitHub.ClientSecret = ghClientSecret;
+
+        var ghRedirectUri = Get(config, "Auth:OAuth:GitHub:RedirectUri", "AUTH_GITHUB_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(ghRedirectUri)) opt.OAuth.GitHub.RedirectUri = ghRedirectUri;
+
+        // Facebook OAuth
+        var facebookEnabled = Get(config, "Auth:OAuth:Facebook:Enabled", "AUTH_FACEBOOK_ENABLED");
+        if (!string.IsNullOrEmpty(facebookEnabled) && bool.TryParse(facebookEnabled, out var fbEnabled))
+            opt.OAuth.Facebook.Enabled = fbEnabled;
+
+        var fbClientId = Get(config, "Auth:OAuth:Facebook:ClientId", "AUTH_FACEBOOK_CLIENT_ID");
+        if (!string.IsNullOrEmpty(fbClientId)) opt.OAuth.Facebook.ClientId = fbClientId;
+
+        var fbClientSecret = Get(config, "Auth:OAuth:Facebook:ClientSecret", "AUTH_FACEBOOK_CLIENT_SECRET");
+        if (!string.IsNullOrEmpty(fbClientSecret)) opt.OAuth.Facebook.ClientSecret = fbClientSecret;
+
+        var fbRedirectUri = Get(config, "Auth:OAuth:Facebook:RedirectUri", "AUTH_FACEBOOK_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(fbRedirectUri)) opt.OAuth.Facebook.RedirectUri = fbRedirectUri;
+
+        // Apple OAuth
+        var appleEnabled = Get(config, "Auth:OAuth:Apple:Enabled", "AUTH_APPLE_ENABLED");
+        if (!string.IsNullOrEmpty(appleEnabled) && bool.TryParse(appleEnabled, out var aEnabled))
+            opt.OAuth.Apple.Enabled = aEnabled;
+
+        var aClientId = Get(config, "Auth:OAuth:Apple:ClientId", "AUTH_APPLE_CLIENT_ID");
+        if (!string.IsNullOrEmpty(aClientId)) opt.OAuth.Apple.ClientId = aClientId;
+
+        var aTeamId = Get(config, "Auth:OAuth:Apple:TeamId", "AUTH_APPLE_TEAM_ID");
+        if (!string.IsNullOrEmpty(aTeamId)) opt.OAuth.Apple.TeamId = aTeamId;
+
+        var aKeyId = Get(config, "Auth:OAuth:Apple:KeyId", "AUTH_APPLE_KEY_ID");
+        if (!string.IsNullOrEmpty(aKeyId)) opt.OAuth.Apple.KeyId = aKeyId;
+
+        var aPrivateKey = Get(config, "Auth:OAuth:Apple:PrivateKey", "AUTH_APPLE_PRIVATE_KEY");
+        if (!string.IsNullOrEmpty(aPrivateKey)) opt.OAuth.Apple.PrivateKey = aPrivateKey;
+
+        var aRedirectUri = Get(config, "Auth:OAuth:Apple:RedirectUri", "AUTH_APPLE_REDIRECT_URI");
+        if (!string.IsNullOrEmpty(aRedirectUri)) opt.OAuth.Apple.RedirectUri = aRedirectUri;
+
+        // Role Options
+        var allowMultipleRoles = Get(config, "Auth:Role:AllowMultipleRoles", "AUTH_ROLE_ALLOW_MULTIPLE");
+        if (!string.IsNullOrEmpty(allowMultipleRoles) && bool.TryParse(allowMultipleRoles, out var allowMultiple))
+            opt.Role.AllowMultipleRoles = allowMultiple;
+
+        var enablePermissionCaching = Get(config, "Auth:Role:EnablePermissionCaching", "AUTH_PERMISSION_CACHING_ENABLED");
+        if (!string.IsNullOrEmpty(enablePermissionCaching) && bool.TryParse(enablePermissionCaching, out var cacheEnabled))
+            opt.Role.EnablePermissionCaching = cacheEnabled;
+
+        if (int.TryParse(
+            Get(config, "Auth:Role:PermissionCacheMinutes", "AUTH_PERMISSION_CACHE_MINUTES"),
+            out var cacheMins)) opt.Role.PermissionCacheMinutes = cacheMins;
+
+        // Lockout Options
+        if (int.TryParse(
+        Get(config, "Auth:Lockout:MaxFailedAttempts", "AUTH_LOCKOUT_MAX_ATTEMPTS"),
+        out var maxAttempts)) opt.Lockout.MaxFailedAttempts = maxAttempts;
+
+        if (int.TryParse(
+        Get(config, "Auth:Lockout:LockoutMinutes", "AUTH_LOCKOUT_MINUTES"),
+        out var lockoutMins)) opt.Lockout.LockoutMinutes = lockoutMins;
+
+        // Rate Limit Options
+        var rlEnabled = Get(config, "Auth:RateLimit:EnableRateLimiting", "AUTH_RATELIMIT_ENABLED");
+        if (!string.IsNullOrEmpty(rlEnabled) && bool.TryParse(rlEnabled, out var rlEnabledVal))
+            opt.RateLimit.EnableRateLimiting = rlEnabledVal;
+
+        if (int.TryParse(
+        Get(config, "Auth:RateLimit:PermitLimit", "AUTH_RATELIMIT_PERMIT_LIMIT"),
+        out var permitLimit)) opt.RateLimit.PermitLimit = permitLimit;
+
+        if (int.TryParse(
+        Get(config, "Auth:RateLimit:WindowSeconds", "AUTH_RATELIMIT_WINDOW_SECONDS"),
+        out var windowSecs)) opt.RateLimit.WindowSeconds = windowSecs;
+
+        if (int.TryParse(
+        Get(config, "Auth:RateLimit:QueueLimit", "AUTH_RATELIMIT_QUEUE_LIMIT"),
+        out var queueLim)) opt.RateLimit.QueueLimit = queueLim;
+
+        // Security Headers Options
+        var shEnabled = Get(config, "Auth:SecurityHeaders:Enable", "AUTH_SECURITY_HEADERS_ENABLED");
+        if (!string.IsNullOrEmpty(shEnabled) && bool.TryParse(shEnabled, out var shEnabledVal))
+            opt.SecurityHeaders.Enable = shEnabledVal;
+
+        var csp = Get(config, "Auth:SecurityHeaders:ContentSecurityPolicy", "AUTH_SECURITY_HEADERS_CSP");
+        if (!string.IsNullOrEmpty(csp)) opt.SecurityHeaders.ContentSecurityPolicy = csp;
+
+        // Frontend URL
+        var fUrl = Get(config, "Auth:FrontendUrl", "AUTH_FRONTEND_URL");
+        if (!string.IsNullOrEmpty(fUrl)) opt.FrontendUrl = fUrl;
+
+        // Backend URL
+        var bUrl = Get(config, "Auth:BackendUrl", "AUTH_BACKEND_URL");
+        if (!string.IsNullOrEmpty(bUrl)) opt.BackendUrl = bUrl;
+
+        // Register configuration
+        var regAllowAnonymous = Get(config, "Auth:Register:AllowAnonymous", "AUTH_REGISTER_ALLOW_ANONYMOUS");
+        if (!string.IsNullOrEmpty(regAllowAnonymous) && bool.TryParse(regAllowAnonymous, out var allowAnonymous))
+            opt.Register.AllowAnonymous = allowAnonymous;
+
+        // Password Reset / Mail providers
+        var pwResetEnabled = Get(config, "Auth:PasswordReset:Enabled", "AUTH_PASSWORD_RESET_ENABLED");
+        if (!string.IsNullOrEmpty(pwResetEnabled) && bool.TryParse(pwResetEnabled, out var pwResetEnabledVal))
+            opt.PasswordReset.Enabled = pwResetEnabledVal;
+
+        var mailProvider = Get(config, "Auth:PasswordReset:MailProvider", "AUTH_MAIL_PROVIDER");
+        if (!string.IsNullOrEmpty(mailProvider)) opt.PasswordReset.MailProvider = mailProvider;
+
+        var brevoApiKey = Get(config, "Auth:PasswordReset:BrevoApiKey", "AUTH_BREVO_API_KEY");
+        if (!string.IsNullOrEmpty(brevoApiKey)) opt.PasswordReset.BrevoApiKey = brevoApiKey;
+
+        // Password Reset / Mailgun options
+        if (int.TryParse(
+        Get(config, "Auth:PasswordReset:OtpExpiryMinutes", "AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES"),
+        out var otpExp)) opt.PasswordReset.OtpExpiryMinutes = otpExp;
+
+        var mgDomain = Get(config, "Auth:PasswordReset:MailgunDomain", "AUTH_MAILGUN_DOMAIN");
+        if (!string.IsNullOrEmpty(mgDomain)) opt.PasswordReset.MailgunDomain = mgDomain;
+
+        var mgKey = Get(config, "Auth:PasswordReset:MailgunApiKey", "AUTH_MAILGUN_API_KEY");
+        if (!string.IsNullOrEmpty(mgKey)) opt.PasswordReset.MailgunApiKey = mgKey;
+
+        var mgFrom = Get(config, "Auth:PasswordReset:FromAddress", "AUTH_MAILGUN_FROM");
+        if (!string.IsNullOrEmpty(mgFrom)) opt.PasswordReset.FromAddress = mgFrom;
+
+        // SMTP
+        var smtpHost = Get(config, "Auth:PasswordReset:Smtp:Host", "AUTH_SMTP_HOST");
+        if (!string.IsNullOrEmpty(smtpHost)) opt.PasswordReset.Smtp.Host = smtpHost;
+
+        if (int.TryParse(
+        Get(config, "Auth:PasswordReset:Smtp:Port", "AUTH_SMTP_PORT"),
+        out var smtpPort)) opt.PasswordReset.Smtp.Port = smtpPort;
+
+        var smtpUser = Get(config, "Auth:PasswordReset:Smtp:Username", "AUTH_SMTP_USER");
+        if (!string.IsNullOrEmpty(smtpUser)) opt.PasswordReset.Smtp.Username = smtpUser;
+
+        var smtpPass = Get(config, "Auth:PasswordReset:Smtp:Password", "AUTH_SMTP_PASSWORD");
+        if (!string.IsNullOrEmpty(smtpPass)) opt.PasswordReset.Smtp.Password = smtpPass;
+
+        var smtpSsl = Get(config, "Auth:PasswordReset:Smtp:UseSsl", "AUTH_SMTP_USE_SSL");
+        if (!string.IsNullOrEmpty(smtpSsl) && bool.TryParse(smtpSsl, out var useSsl))
+            opt.PasswordReset.Smtp.UseSsl = useSsl;
+
+        // CORS Options
+        var corsPolicyName = Get(config, "Auth:Cors:PolicyName", "AUTH_CORS_POLICY_NAME");
+        if (!string.IsNullOrEmpty(corsPolicyName))
+            opt.Cors.PolicyName = corsPolicyName;
+
+        var corsOrigins = Get(config, "Auth:Cors:AllowedOrigins", "AUTH_CORS_ALLOWED_ORIGINS");
+        if (!string.IsNullOrEmpty(corsOrigins))
+        {
+            opt.Cors.AllowedOrigins = corsOrigins.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        }
+        else if (!string.IsNullOrEmpty(opt.FrontendUrl))
+        {
+            opt.Cors.AllowedOrigins = new List<string> { opt.FrontendUrl };
+        }
+
+        var corsAllowAny = Get(config, "Auth:Cors:AllowAnyOrigin", "AUTH_CORS_ALLOW_ANY_ORIGIN");
+        if (!string.IsNullOrEmpty(corsAllowAny) && bool.TryParse(corsAllowAny, out var anyOrig))
+            opt.Cors.AllowAnyOrigin = anyOrig;
+
+        // Cookie Options
+        var cookieName = Get(config, "Auth:Cookie:CookieName", "AUTH_COOKIE_NAME");
+        if (!string.IsNullOrEmpty(cookieName)) opt.Cookie.CookieName = cookieName;
+
+        var cookieHttpOnly = Get(config, "Auth:Cookie:HttpOnly", "AUTH_COOKIE_HTTP_ONLY");
+        if (!string.IsNullOrEmpty(cookieHttpOnly) && bool.TryParse(cookieHttpOnly, out var httpOnly))
+            opt.Cookie.HttpOnly = httpOnly;
+
+        var cookieSecure = Get(config, "Auth:Cookie:Secure", "AUTH_COOKIE_SECURE");
+        if (!string.IsNullOrEmpty(cookieSecure) && bool.TryParse(cookieSecure, out var secure))
+            opt.Cookie.Secure = secure;
+
+        var cookieSameSite = Get(config, "Auth:Cookie:SameSite", "AUTH_COOKIE_SAME_SITE");
+        if (!string.IsNullOrEmpty(cookieSameSite))
+        {
+            opt.Cookie.SameSite = cookieSameSite;
+        }
+        else
+        {
+            var env = Get("ASPNETCORE_ENVIRONMENT", config);
+            opt.Cookie.SameSite = (env == "Production") ? "None" : "Lax";
+        }
+    }
+    public AuthPreset Preset { get; set; } = AuthPreset.Public;
+    public JwtOptions Jwt { get; set; } = new();
+    public RefreshTokenOptions RefreshToken { get; set; } = new();
+    public RegisterOptions Register { get; set; } = new();
+    public LockoutOptions Lockout { get; set; } = new();
+    public AuditOptions Audit { get; set; } = new();
+    public AuthCookieOptions Cookie { get; set; } = new();
+    public PasswordOptions Password { get; set; } = new();
+    public RateLimitOptions RateLimit { get; set; } = new();
+    public SuperAdminOptions SuperAdmin { get; set; } = new();
+    public EmergencyAccessOptions EmergencyAccess { get; set; } = new();
+    public DatabaseOptions Database { get; set; } = new();
+    public OAuthOptions OAuth { get; set; } = new();
+    public RoleOptions Role { get; set; } = new();
+    public SecurityHeadersOptions SecurityHeaders { get; set; } = new();
+    public PasswordResetOptions PasswordReset { get; set; } = new();
+    public CorsOptions Cors { get; set; } = new();
+
+    /// <summary>
+    /// Convenience property to set the consumer's CORS policy name.
+    /// Equivalent to <c>Cors.PolicyName</c>. Use whichever you prefer.
+    /// Example: <c>opt.CorsPolicyName = "MyAppPolicy"</c>
+    /// </summary>
+    public string? CorsPolicyName
+    {
+        get => Cors.PolicyName;
+        set => Cors.PolicyName = value;
+    }
+
+    /// <summary>
+    /// Unique project identifier embedded in every JWT.
+    /// Hierarchical key: <c>Auth:ProjectId</c> | Flat/env key: <c>AUTH_PROJECT_ID</c>
+    /// </summary>
+    public string ProjectId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Secret used to verify ENV authenticity.
+    /// Hierarchical key: <c>Auth:EnvSecret</c> | Flat/env key: <c>AUTH_ENV_SECRET</c>
+    /// </summary>
+    public string EnvSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Base URL of the frontend application for redirection.
+    /// Hierarchical key: <c>Auth:FrontendUrl</c> | Flat/env key: <c>AUTH_FRONTEND_URL</c>
+    /// </summary>
+    public string FrontendUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Base URL of the backend application. Used to construct OAuth callback URLs
+    /// when <c>Auth:OAuth:Google:RedirectUri</c> is not explicitly set.
+    /// Hierarchical key: <c>Auth:BackendUrl</c> | Flat/env key: <c>AUTH_BACKEND_URL</c>
+    /// </summary>
+    public string BackendUrl { get; set; } = string.Empty;
+}
+
+public class DatabaseOptions
+{
+    /// <summary>
+    /// <c>postgres</c> | <c>mssql</c>
+    /// Hierarchical key: <c>Auth:Database:Provider</c> | Flat/env key: <c>AUTH_DB_PROVIDER</c>
+    /// </summary>
+    public string Provider { get; set; } = "mssql";
+
+    /// <summary>
+    /// Full EF connection string.
+    /// Hierarchical key: <c>Auth:Database:ConnectionString</c> | Flat/env key: <c>AUTH_DB_CONNECTION_STRING</c>
+    /// </summary>
+    public string ConnectionString { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Assembly name for migrations.
+    /// Hierarchical key: <c>Auth:Database:MigrationsAssembly</c> | Flat/env key: <c>AUTH_DB_MIGRATIONS_ASSEMBLY</c>
+    /// </summary>
+    public string? MigrationsAssembly { get; set; }
+}
+
+public class RateLimitOptions
+{
+    /// <summary>
+    /// Applies ONLY to /auth endpoints (register, login, refresh, etc.).
+    /// Does NOT affect /admin, /health, or any endpoints outside this package.
+    /// Defaults to false — enable it here or use your own global rate limiting.
+    /// Hierarchical key: <c>Auth:RateLimit:EnableRateLimiting</c> | Flat/env key: <c>AUTH_RATELIMIT_ENABLED</c>
+    /// </summary>
+    public bool EnableRateLimiting { get; set; } = false;
+    public int PermitLimit { get; set; } = 10;
+    public int WindowSeconds { get; set; } = 60;
+    public int QueueLimit { get; set; } = 0;
+}
+
+public class JwtOptions
+{
+    /// <summary>
+    /// Hierarchical key: <c>Auth:Jwt:SecretKey</c> | Flat/env key: <c>AUTH_JWT_SECRET</c>
+    /// </summary>
+    public string SecretKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:Jwt:Issuer</c> | Flat/env key: <c>AUTH_JWT_ISSUER</c>
+    /// </summary>
+    public string Issuer { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:Jwt:Audience</c> | Flat/env key: <c>AUTH_JWT_AUDIENCE</c>
+    /// </summary>
+    public string Audience { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:Jwt:ExpiryMinutes</c> | Flat/env key: <c>AUTH_JWT_EXP_MINUTES</c>
+    /// </summary>
+    public int ExpiryMinutes { get; set; } = 60;
+}
+
+public class RefreshTokenOptions
+{
+    /// <summary>
+    /// Hierarchical key: <c>Auth:RefreshToken:ExpiryDays</c> | Flat/env key: <c>AUTH_REFRESH_TOKEN_EXP_DAYS</c>
+    /// </summary>
+    public int ExpiryDays { get; set; } = 7;
+    public bool RotateTokens { get; set; } = true;
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:RefreshToken:TokenCleanupIntervalHours</c> | Flat/env key: <c>AUTH_TOKEN_CLEANUP_INTERVAL_HOURS</c>
+    /// </summary>
+    public int TokenCleanupIntervalHours { get; set; } = 24;
+}
+
+public class LockoutOptions
+{
+    public int MaxFailedAttempts { get; set; } = 5;
+    public int LockoutMinutes { get; set; } = 15;
+}
+
+public class AuditOptions
+{
+    public bool EnableAuditLogging { get; set; } = true;
+}
+
+public class AuthCookieOptions
+{
+    public bool UseCookies { get; set; } = true;
+    public string CookieName { get; set; } = "auth_refresh";
+    public bool HttpOnly { get; set; } = true;
+    public bool Secure { get; set; } = true;
+    public string SameSite { get; set; } = "Lax";
+}
+
+public class PasswordOptions
+{
+    public int MinLength { get; set; } = 8;
+    public bool RequireUppercase { get; set; } = true;
+    public bool RequireLowercase { get; set; } = true;
+    public int BcryptWorkFactor { get; set; } = 11;
+    public bool RequireDigit { get; set; } = true;
+    public bool RequireSpecialChar { get; set; } = false;
+}
+
+public class SuperAdminOptions
+{
+    /// <summary>
+    /// Hierarchical key: <c>Auth:SuperAdmin:Username</c> | Flat/env key: <c>AUTH_SUPERADMIN_USERNAME</c>
+    /// </summary>
+    public string? Username { get; set; }
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:SuperAdmin:Email</c> | Flat/env key: <c>AUTH_SUPERADMIN_EMAIL</c>
+    /// </summary>
+    public string? Email { get; set; }
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:SuperAdmin:Phone</c> | Flat/env key: <c>AUTH_SUPERADMIN_PHONE</c>
+    /// </summary>
+    public string? Phone { get; set; }
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:SuperAdmin:Password</c> | Flat/env key: <c>AUTH_SUPERADMIN_PASSWORD</c>
+    /// </summary>
+    public string? Password { get; set; }
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:SuperAdmin:CreateIfNotExists</c> | Flat/env key: <c>AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS</c>
+    /// </summary>
+    public bool CreateIfNotExists { get; set; } = true;
+
+    public const string RoleName = "SuperAdmin";
+}
+
+public class EmergencyAccessOptions
+{
+    /// <summary>
+    /// Hierarchical key: <c>Auth:EmergencyAccess:Enabled</c> | Flat/env key: <c>AUTH_EMERGENCY_ACCESS_ENABLED</c>
+    /// </summary>
+    public bool Enabled { get; set; } = false;
+
+    /// <summary>
+    /// Hierarchical key: <c>Auth:EmergencyAccess:Key</c> | Flat/env key: <c>AUTH_EMERGENCY_ACCESS_KEY</c>
+    /// </summary>
+    public string? Key { get; set; }
+
+    /// <summary>Token TTL in minutes (default: 5 minutes)</summary>
+    public int TokenExpiryMinutes { get; set; } = 5;
+
+    /// <summary>Allowed requests per window (default: 3)</summary>
+    public int PermitLimit { get; set; } = 3;
+
+    /// <summary>Window length in seconds (default: 300)</summary>
+    public int WindowSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Comma-delimited IP allow-list. Emergency endpoint rejects calls from IPs not listed.
+    /// </summary>
+    public List<string> AllowedIps { get; set; } = new();
+}
+
+public class OAuthOptions
+{
+    /// <summary>
+    /// Master toggle for all social providers. If false, no social login routes are mapped.
+    /// Hierarchical key: <c>Auth:OAuth:Enabled</c> | Flat/env key: <c>AUTH_OAUTH_ENABLED</c>
+    /// </summary>
+    public bool Enabled { get; set; } = false;
+
+    public GoogleOAuthOptions Google { get; set; } = new();
+    public GitHubOAuthOptions GitHub { get; set; } = new();
+    public FacebookOAuthOptions Facebook { get; set; } = new();
+    public AppleOAuthOptions Apple { get; set; } = new();
+}
+
+public class GoogleOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
+    public int StateExpiryMinutes { get; set; } = 5;
+}
+
+public class GitHubOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
+}
+
+public class FacebookOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string? RedirectUri { get; set; }
+}
+
+public class AppleOAuthOptions
+{
+    public bool Enabled { get; set; } = false;
+    public string ClientId { get; set; } = string.Empty; // Services ID
+    public string TeamId { get; set; } = string.Empty;
+    public string KeyId { get; set; } = string.Empty;
+    public string PrivateKey { get; set; } = string.Empty; // .p8 file content
+    public string? RedirectUri { get; set; }
+}
+public class RoleOptions
+{
+    /// <summary>
+    /// If false (default), users can only have one role. Assigning a new role will remove existing ones.
+    /// Hierarchical key: <c>Auth:Role:AllowMultipleRoles</c> | Flat/env key: <c>AUTH_ROLE_ALLOW_MULTIPLE</c>
+    /// </summary>
+    public bool AllowMultipleRoles { get; set; } = false;
+
+    /// <summary>
+    /// If true, user permissions and roles are cached in memory.
+    /// Hierarchical key: <c>Auth:Role:EnablePermissionCaching</c> | Flat/env key: <c>AUTH_PERMISSION_CACHING_ENABLED</c>
+    /// </summary>
+    public bool EnablePermissionCaching { get; set; } = false;
+
+    /// <summary>
+    /// Cache duration in minutes (default: 10).
+    /// Hierarchical key: <c>Auth:Role:PermissionCacheMinutes</c> | Flat/env key: <c>AUTH_PERMISSION_CACHE_MINUTES</c>
+    /// </summary>
+    public int PermissionCacheMinutes { get; set; } = 10;
+}
+public class SecurityHeadersOptions
+{
+    /// <summary>
+    /// When true (default), security headers are injected into every response.
+    /// Hierarchical key: <c>Auth:SecurityHeaders:Enable</c> | Flat/env key: <c>AUTH_SECURITY_HEADERS_ENABLED</c>
+    /// </summary>
+    public bool Enable { get; set; } = true;
+
+    /// <summary>
+    /// Content-Security-Policy header value. Defaults to <c>"default-src 'self'"</c>.
+    /// Hierarchical key: <c>Auth:SecurityHeaders:ContentSecurityPolicy</c> | Flat/env key: <c>AUTH_SECURITY_HEADERS_CSP</c>
+    /// </summary>
+    public string ContentSecurityPolicy { get; set; } = "default-src 'self'";
+}
+
+public class PasswordResetOptions
+{
+    /// <summary>
+    /// Whether the forgot/reset password feature is enabled (default: false).
+    /// Hierarchical key: <c>Auth:PasswordReset:Enabled</c> | Flat/env key: <c>AUTH_PASSWORD_RESET_ENABLED</c>
+    /// </summary>
+    public bool Enabled { get; set; } = false;
+
+    /// <summary>
+    /// Supported providers: <c>"mailgun"</c>, <c>"brevo"</c>, or <c>"smtp"</c> (default: <c>"smtp"</c>).
+    /// Hierarchical key: <c>Auth:PasswordReset:MailProvider</c> | Flat/env key: <c>AUTH_MAIL_PROVIDER</c>
+    /// </summary>
+    public string MailProvider { get; set; } = "smtp";
+
+    /// <summary>
+    /// Brevo API key.
+    /// Hierarchical key: <c>Auth:PasswordReset:BrevoApiKey</c> | Flat/env key: <c>AUTH_BREVO_API_KEY</c>
+    /// </summary>
+    public string BrevoApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// OTP validity window in minutes (default: 10).
+    /// Hierarchical key: <c>Auth:PasswordReset:OtpExpiryMinutes</c> | Flat/env key: <c>AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES</c>
+    /// </summary>
+    public int OtpExpiryMinutes { get; set; } = 10;
+
+    /// <summary>
+    /// Mailgun sending domain.
+    /// Hierarchical key: <c>Auth:PasswordReset:MailgunDomain</c> | Flat/env key: <c>AUTH_MAILGUN_DOMAIN</c>
+    /// </summary>
+    public string MailgunDomain { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Mailgun API key.
+    /// Hierarchical key: <c>Auth:PasswordReset:MailgunApiKey</c> | Flat/env key: <c>AUTH_MAILGUN_API_KEY</c>
+    /// </summary>
+    public string MailgunApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Sender "From" address. Defaults to <c>noreply@{MailgunDomain}</c>.
+    /// Hierarchical key: <c>Auth:PasswordReset:FromAddress</c> | Flat/env key: <c>AUTH_MAILGUN_FROM</c>
+    /// </summary>
+    public string? FromAddress { get; set; }
+
+    /// <summary>
+    /// SMTP settings — see <see cref="SmtpOptions"/>.
+    /// Hierarchical keys: <c>Auth:PasswordReset:Smtp:{Host,Port,Username,Password,UseSsl}</c>
+    /// Flat/env keys: <c>AUTH_SMTP_HOST</c>, <c>AUTH_SMTP_PORT</c>, <c>AUTH_SMTP_USER</c>, <c>AUTH_SMTP_PASSWORD</c>, <c>AUTH_SMTP_USE_SSL</c>
+    /// </summary>
+    public SmtpOptions Smtp { get; set; } = new();
+}
+
+public class SmtpOptions
+{
+    public string Host { get; set; } = string.Empty;
+    public int Port { get; set; } = 587;
+    public string Username { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public bool UseSsl { get; set; } = true;
+}
+
+public class RegisterOptions
+{
+    /// <summary>
+    /// If true (default), anyone can hit the /register endpoint.
+    /// If false, only authenticated SuperAdmins can register new users.
+    /// Hierarchical key: <c>Auth:Register:AllowAnonymous</c> | Flat/env key: <c>AUTH_REGISTER_ALLOW_ANONYMOUS</c>
+    /// </summary>
+    public bool AllowAnonymous { get; set; } = true;
+}
+
+public class CorsOptions
+{
+    /// <summary>
+    /// The name of the consumer's CORS policy to use.
+    /// When set, the package calls <c>app.UseCors(policyName)</c> instead of registering its own policy.
+    /// This lets the consumer fully own their CORS configuration.
+    /// </summary>
+    public string? PolicyName { get; set; }
+
+    /// <summary>
+    /// Comma-separated list of allowed origins.
+    /// Used only as a fallback when <see cref="PolicyName"/> is not set.
+    /// Hierarchical key: <c>Auth:Cors:AllowedOrigins</c> | Flat/env key: <c>AUTH_CORS_ALLOWED_ORIGINS</c>
+    /// </summary>
+    public List<string> AllowedOrigins { get; set; } = new();
+
+    /// <summary>
+    /// If true, translates to AllowAnyOrigin (DANGEROUS for prod).
+    /// Used only as a fallback when <see cref="PolicyName"/> is not set.
+    /// Hierarchical key: <c>Auth:Cors:AllowAnyOrigin</c> | Flat/env key: <c>AUTH_CORS_ALLOW_ANY_ORIGIN</c>
+    /// </summary>
+    public bool AllowAnyOrigin { get; set; } = false;
+}

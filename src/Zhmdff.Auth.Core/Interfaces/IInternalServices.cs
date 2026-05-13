@@ -1,0 +1,32 @@
+using System.Security.Claims;
+
+namespace Zhmdff.Auth;
+
+public interface IAccountService<TUser> where TUser : BaseAuthUser, new()
+{
+    Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null);
+    Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata);
+    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata);
+    Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata);
+    Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata);
+}
+
+public interface ITokenService<TUser> where TUser : BaseAuthUser, new()
+{
+    Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType);
+    Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata);
+    Task LogoutAsync(string refreshTokenValue);
+    Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
+}
+
+public interface IMfaService<TUser> where TUser : BaseAuthUser, new()
+{
+    Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
+    Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+}
+
+public interface IResetService<TUser> where TUser : BaseAuthUser, new()
+{
+    Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
+    Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
+}

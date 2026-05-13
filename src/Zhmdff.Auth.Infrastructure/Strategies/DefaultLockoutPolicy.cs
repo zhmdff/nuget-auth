@@ -1,0 +1,39 @@
+using Microsoft.Extensions.Options;
+
+namespace Zhmdff.Auth;
+
+public class DefaultLockoutPolicy : ILockoutPolicy
+{
+    private readonly LockoutOptions _options;
+
+    public DefaultLockoutPolicy(LockoutOptions options)
+    {
+        _options = options;
+    }
+
+    public bool IsLockedOut(BaseAuthUser user)
+    {
+        if (user.LockoutEnd == null) return false;
+        if (user.LockoutEnd <= DateTime.UtcNow)
+        {
+            // Lockout expired
+            return false;
+        }
+        return true;
+    }
+
+    public void RecordFailedAttempt(BaseAuthUser user)
+    {
+        user.FailedLoginAttempts++;
+        if (user.FailedLoginAttempts >= _options.MaxFailedAttempts)
+        {
+            user.LockoutEnd = DateTime.UtcNow.AddMinutes(_options.LockoutMinutes);
+        }
+    }
+
+    public void ResetAttempts(BaseAuthUser user)
+    {
+        user.FailedLoginAttempts = 0;
+        user.LockoutEnd = null;
+    }
+}

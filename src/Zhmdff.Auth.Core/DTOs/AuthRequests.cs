@@ -1,0 +1,98 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Zhmdff.Auth;
+
+// --- Auth Requests ---
+
+public record RegisterRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MinLength(1, ErrorMessage = "Identifier cannot be empty.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier,
+
+    [property: Required(ErrorMessage = "Password is required.")]
+    [property: MinLength(1, ErrorMessage = "Password cannot be empty.")]
+    [property: MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
+    string Password,
+
+    [property: MaxLength(100, ErrorMessage = "FullName cannot exceed 100 characters.")]
+    string? FullName = null,
+
+    [property: MaxLength(256, ErrorMessage = "Email cannot exceed 256 characters.")]
+    [property: EmailAddress(ErrorMessage = "Email format is invalid.")]
+    string? Email = null,
+
+    [property: MaxLength(20, ErrorMessage = "PhoneNumber cannot exceed 20 characters.")]
+    string? PhoneNumber = null,
+
+    [property: MaxLength(256, ErrorMessage = "UserName cannot exceed 256 characters.")]
+    string? UserName = null,
+
+    [property: MaxLength(500, ErrorMessage = "ProfilePhotoUrl cannot exceed 500 characters.")]
+    string? ProfilePhotoUrl = null);
+
+public record UpdateProfileRequest(
+    [property: MaxLength(100, ErrorMessage = "FullName cannot exceed 100 characters.")]
+    string? FullName = null,
+
+    [property: MaxLength(500, ErrorMessage = "ProfilePhotoUrl cannot exceed 500 characters.")]
+    string? ProfilePhotoUrl = null,
+
+    [property: MaxLength(20, ErrorMessage = "PhoneNumber cannot exceed 20 characters.")]
+    string? PhoneNumber = null);
+
+public record LoginRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MinLength(1, ErrorMessage = "Identifier cannot be empty.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier,
+
+    [property: Required(ErrorMessage = "Password is required.")]
+    [property: MinLength(1, ErrorMessage = "Password cannot be empty.")]
+    [property: MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
+    string Password);
+
+public record RefreshRequest(string RefreshToken);
+
+public record ChangePasswordRequest(
+    [property: Required(ErrorMessage = "Current password is required.")]
+    string CurrentPassword,
+    [property: Required(ErrorMessage = "New password is required.")]
+    string NewPassword);
+
+public record ForgotPasswordRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier);
+
+public record ResetPasswordRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier,
+
+    [property: Required(ErrorMessage = "OTP is required.")]
+    [property: StringLength(6, MinimumLength = 6, ErrorMessage = "OTP must be exactly 6 digits.")]
+    string Otp,
+
+    [property: Required(ErrorMessage = "NewPassword is required.")]
+    [property: MinLength(1, ErrorMessage = "NewPassword cannot be empty.")]
+    [property: MaxLength(128, ErrorMessage = "NewPassword cannot exceed 128 characters.")]
+    string NewPassword);
+
+public record MfaVerifyRequest(
+    [property: Required(ErrorMessage = "UserId is required.")]
+    Guid UserId,
+
+    [property: Required(ErrorMessage = "Code is required.")]
+    [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
+    string Code);
+
+// --- Admin Requests ---
+
+public record SetUserStatusRequest(bool IsActive);
+
+public record UserRolesRequest(Guid RoleId, RoleAction Action);
+
+public record CreateRoleRequest(string Name, string? Description);
+
+public record CreatePermissionRequest(string Name, string? Description);

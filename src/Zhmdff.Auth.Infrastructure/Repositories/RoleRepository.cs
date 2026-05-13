@@ -1,0 +1,105 @@
+using Microsoft.EntityFrameworkCore;
+using Zhmdff.Auth.Repositories;
+
+namespace Zhmdff.Auth;
+
+public class RoleRepository<TUser> : BaseRepository<Role, TUser>, IRoleRepository where TUser : BaseAuthUser
+{
+    public RoleRepository(AuthDbContext<TUser> context) : base(context)
+    {
+    }
+
+    public override async Task<Role?> GetByIdAsync(Guid id)
+    {
+        return await _context.Roles
+            .Include(r => r.RolePermissions)
+            .ThenInclude(rp => rp.Permission)
+            .FirstOrDefaultAsync(r => r.Id == id);
+    }
+
+    public async Task<Role?> GetByNameAsync(string normalizedName)
+    {
+        return await _context.Roles
+            .FirstOrDefaultAsync(r => r.NormalizedName == normalizedName);
+    }
+
+    public async Task<IEnumerable<Role>> GetAllAsync()
+    {
+        return await _context.Roles
+            .Include(r => r.RolePermissions)
+            .ThenInclude(rp => rp.Permission)
+            .OrderBy(r => r.Name)
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<string>> GetPermissionsForRoleAsync(Guid roleId)
+    {
+        return await _context.RolePermissions
+            .Where(rp => rp.RoleId == roleId)
+            .Select(rp => rp.Permission.Name)
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<string>> GetRoleNamesByUserIdAsync(Guid userId)
+    {
+        return await _context.UserRoles
+            .Where(ur => ur.UserId == userId)
+            .Select(ur => ur.Role.Name)
+            .ToListAsync();
+    }
+
+    public override async Task<Role> CreateAsync(Role role)
+    {
+        return await base.CreateAsync(role);
+    }
+
+    public async Task AssignPermissionAsync(Guid roleId, Guid permissionId)
+    {
+        var exists = await _context.RolePermissions
+            .AnyAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
+
+        if (!exists)
+        {
+            _context.RolePermissions.Add(new RolePermission { RoleId = roleId, PermissionId = permissionId });
+        }
+    }
+
+    public async Task RemovePermissionAsync(Guid roleId, Guid permissionId)
+    {
+        var rp = await _context.RolePermissions
+            .FirstOrDefaultAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
+
+        if (rp != null)
+        {
+            _context.RolePermissions.Remove(rp);
+        }
+    }
+
+    public async Task AssignRoleToUserAsync(Guid userId, Guid roleId, Guid? assignedByUserId = null)
+    {
+        var exists = await _context.UserRoles
+            .AnyAsync(ur => ur.UserId == userId && ur.RoleId == roleId);
+
+        if (!exists)
+        {
+            _context.UserRoles.Add(new UserRole
+            {
+                UserId = userId,
+                RoleId = roleId,
+                AssignedAt = DateTime.UtcNow,
+                AssignedByUserId = assignedByUserId
+            });
+        }
+    }
+
+    public async Task RemoveRoleFromUserAsync(Guid userId, Guid roleId)
+    {
+        var ur = await _context.UserRoles
+            .FirstOrDefaultAsync(ur => ur.UserId == userId && ur.RoleId == roleId);
+
+        if (ur != null)
+        {
+            _context.UserRoles.Remove(ur);
+        }
+    }
+}

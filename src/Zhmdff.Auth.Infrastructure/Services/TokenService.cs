@@ -1,0 +1,202 @@
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Caching.Memory;
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Zhmdff.Auth;
+
+public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUser, new()
+{
+    private readonly IUserRepository<TUser> _userRepository;
+    private readonly IRefreshTokenRepository _tokenRepository;
+    private readonly IRoleRepository _roleRepository;
+    private readonly IPermissionResolver _permissionResolver;
+    private readonly ITokenGenerator _tokenGenerator;
+    private readonly IAuthEventHandler _eventHandler;
+    private readonly IUserClaimsEnricher _claimsEnricher;
+    private readonly IUnitOfWork<TUser> _unitOfWork;
+    private readonly RefreshTokenOptions _refreshTokenOptions;
+    private readonly EmergencyAccessOptions _emergencyAccessOptions;
+    private readonly RoleOptions _roleOptions;
+    private readonly AuthPackageOptions _options;
+    private readonly IMemoryCache _cache;
+    private readonly ILogger<TokenService<TUser>> _logger;
+
+    public TokenService(
+        AuthServiceDependencies<TUser> deps,
+        IUserClaimsEnricher claimsEnricher,
+        IMemoryCache cache,
+        ILogger<TokenService<TUser>> logger)
+    {
+        _userRepository = deps.UserRepository;
+        _tokenRepository = deps.RefreshTokenRepository;
+        _roleRepository = deps.RoleRepository;
+        _permissionResolver = deps.PermissionResolver;
+        _tokenGenerator = deps.TokenGenerator;
+        _eventHandler = deps.EventHandler;
+        _unitOfWork = deps.UnitOfWork;
+        _options = deps.Options.Value;
+
+        _claimsEnricher = claimsEnricher;
+        _refreshTokenOptions = _options.RefreshToken;
+        _emergencyAccessOptions = _options.EmergencyAccess;
+        _roleOptions = _options.Role;
+        _cache = cache;
+        _logger = logger;
+    }
+
+    public async Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType)
+    {
+        user.LastLoginAt = DateTime.UtcNow;
+        var (roles, permissions) = await GetRolesAndPermissionsAsync(user.Id);
+        var extraClaims = await _claimsEnricher.EnrichAsync(user);
+
+        var tokenFamily = Guid.NewGuid().ToString();
+        var refreshTokenValue = _tokenGenerator.GenerateRefreshToken();
+        var refreshTokenHash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
+
+        var refreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = refreshTokenHash,
+            TokenFamily = tokenFamily,
+            ExpiresAt = DateTime.UtcNow.AddDays(_refreshTokenOptions.ExpiryDays),
+            IpAddress = metadata.IpAddress,
+            UserAgent = metadata.UserAgent
+        };
+
+        return await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            await _tokenRepository.CreateAsync(refreshToken);
+            await _userRepository.UpdateAsync(user);
+            await _eventHandler.OnLoginSuccessAsync(user);
+            await _unitOfWork.SaveChangesAsync();
+
+            var accessToken = _tokenGenerator.GenerateAccessToken(user, roles, permissions, extraClaims);
+            return new AuthResult
+            {
+                Success = true,
+                AccessToken = accessToken,
+                RefreshToken = refreshTokenValue,
+                User = UserDto.FromUser(user, roles),
+                Roles = roles,
+                Permissions = permissions
+            };
+        }, ex => actionType + " failed: " + ex.Message);
+    }
+
+    public async Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata)
+    {
+        var hash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
+        var token = await _tokenRepository.GetByHashAsync(hash);
+
+        if (token == null || token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow)
+        {
+            if (token != null && (token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow))
+            {
+                await _tokenRepository.RevokeFamilyAsync(token.TokenFamily!);
+                await _unitOfWork.SaveChangesAsync();
+            }
+            return new AuthResult { Success = false, ErrorMessage = "Invalid refresh token" };
+        }
+
+        var user = await _userRepository.GetByIdAsync(token.UserId);
+        if (user == null || user.IsDeleted || !user.IsActive)
+        {
+            return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
+        }
+
+        if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid session." };
+
+        token.IsRevoked = true;
+        token.RevokedAt = DateTime.UtcNow;
+        token.ReplacedByToken = "ROTATED";
+
+        var newRefreshTokenValue = _tokenGenerator.GenerateRefreshToken();
+        var newRefreshTokenHash = _tokenGenerator.HashRefreshToken(newRefreshTokenValue);
+
+        var newRefreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = newRefreshTokenHash,
+            TokenFamily = token.TokenFamily,
+            ExpiresAt = DateTime.UtcNow.AddDays(_refreshTokenOptions.ExpiryDays),
+            IpAddress = metadata.IpAddress,
+            UserAgent = metadata.UserAgent
+        };
+
+        var (roles, permissions) = await GetRolesAndPermissionsAsync(user.Id);
+        var extraClaims = await _claimsEnricher.EnrichAsync(user);
+
+        return await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            await _tokenRepository.UpdateAsync(token);
+            await _tokenRepository.CreateAsync(newRefreshToken);
+            await _unitOfWork.SaveChangesAsync();
+
+            var accessToken = _tokenGenerator.GenerateAccessToken(user, roles, permissions, extraClaims);
+            return new AuthResult
+            {
+                Success = true,
+                AccessToken = accessToken,
+                RefreshToken = newRefreshTokenValue,
+                User = UserDto.FromUser(user, roles),
+                Roles = roles,
+                Permissions = permissions
+            };
+        }, ex => "Refresh failed: " + ex.Message);
+    }
+
+    public async Task LogoutAsync(string refreshTokenValue)
+    {
+        var hash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
+        var token = await _tokenRepository.GetByHashAsync(hash);
+        if (token != null)
+        {
+            await _tokenRepository.RevokeFamilyAsync(token.TokenFamily!);
+            await _unitOfWork.SaveChangesAsync();
+        }
+    }
+
+    public async Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)
+    {
+        if (!_emergencyAccessOptions.Enabled || string.IsNullOrEmpty(_emergencyAccessOptions.Key))
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Emergency access is disabled" };
+        }
+
+        if (emergencyKey != _emergencyAccessOptions.Key)
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Invalid emergency key" };
+        }
+
+        var emergencyUser = new TUser { Id = BaseAuthUser.EmergencyAccessUserId, UserName = "__emergency__", FullName = "Emergency Access" };
+        var token = _tokenGenerator.GenerateAccessToken(emergencyUser, new[] { SuperAdminOptions.RoleName, "Emergency" }, Enumerable.Empty<string>(), null, _emergencyAccessOptions.TokenExpiryMinutes);
+
+        await _eventHandler.OnEmergencyAccessUsedAsync(metadata.IpAddress ?? "unknown");
+
+        return new AuthResult { Success = true, AccessToken = token };
+    }
+
+    private async Task<(List<string> roles, List<string> permissions)> GetRolesAndPermissionsAsync(Guid userId)
+    {
+        if (_roleOptions.EnablePermissionCaching)
+        {
+            var cacheKey = $"auth_cache_{userId}";
+            if (_cache.TryGetValue(cacheKey, out object? cachedObj) && cachedObj is (List<string> cachedRoles, List<string> cachedPermissions)) return (cachedRoles, cachedPermissions);
+
+            var r = (await _roleRepository.GetRoleNamesByUserIdAsync(userId)).ToList();
+            var p = (await _permissionResolver.GetPermissionsAsync(userId)).ToList();
+            if (!_roleOptions.AllowMultipleRoles && r.Count > 1) r = r.Take(1).ToList();
+
+            _cache.Set(cacheKey, (r, p), TimeSpan.FromMinutes(_roleOptions.PermissionCacheMinutes));
+            return (r, p);
+        }
+
+        var roles = (await _roleRepository.GetRoleNamesByUserIdAsync(userId)).ToList();
+        var permissions = (await _permissionResolver.GetPermissionsAsync(userId)).ToList();
+        if (!_roleOptions.AllowMultipleRoles && roles.Count > 1) roles = roles.Take(1).ToList();
+        return (roles, permissions);
+    }
+}
