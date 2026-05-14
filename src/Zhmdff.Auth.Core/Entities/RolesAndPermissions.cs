@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Zhmdff.Auth;
 
@@ -63,6 +64,7 @@ public class RolePermission
     public Guid RoleId { get; set; }
     public Guid PermissionId { get; set; }
 
+    [JsonIgnore]
     public virtual Role Role { get; set; } = null!;
     public virtual Permission Permission { get; set; } = null!;
 }
@@ -74,6 +76,7 @@ public class UserRole
     public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
     public Guid? AssignedByUserId { get; set; }
 
+    [JsonIgnore]
     public virtual Role Role { get; set; } = null!;
 }
 

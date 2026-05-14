@@ -52,6 +52,7 @@ public static class AuthEndpointExtensions
         {
             group.MapPost("/forgot-password", async (ForgotPasswordRequest request, IAuthService<TUser> authService, HttpContext context) =>
                 Results.Ok(await authService.ForgotPasswordAsync(request, GetMetadata(context))));
+            group.MapPost("/verify-reset-code", HandleVerifyResetCode<TUser>);
             group.MapPost("/reset-password", HandleResetPassword<TUser>);
         }
     }
@@ -209,6 +210,13 @@ public static class AuthEndpointExtensions
         where TUser : BaseAuthUser, new()
     {
         var result = await authService.ResetPasswordAsync(request, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleVerifyResetCode<TUser>(VerifyResetCodeRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.VerifyResetCodeAsync(request, GetMetadata(context));
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 

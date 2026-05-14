@@ -65,6 +65,15 @@ public record ForgotPasswordRequest(
     [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
     string Identifier);
 
+public record VerifyResetCodeRequest(
+    [property: Required(ErrorMessage = "Identifier is required.")]
+    [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]
+    string Identifier,
+
+    [property: Required(ErrorMessage = "OTP is required.")]
+    [property: StringLength(6, MinimumLength = 6, ErrorMessage = "OTP must be exactly 6 digits.")]
+    string Otp);
+
 public record ResetPasswordRequest(
     [property: Required(ErrorMessage = "Identifier is required.")]
     [property: MaxLength(256, ErrorMessage = "Identifier cannot exceed 256 characters.")]

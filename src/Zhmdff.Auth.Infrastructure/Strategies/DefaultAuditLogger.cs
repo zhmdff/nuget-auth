@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+using System.Text.Json;
 
 namespace Zhmdff.Auth;
 
@@ -6,6 +6,8 @@ public class DefaultAuditLogger : IAuditLogger
 {
     private readonly IAuditLogRepository _repository;
     private readonly AuditOptions _options;
+
+    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = false };
 
     public DefaultAuditLogger(IAuditLogRepository repository, AuditOptions options)
     {
@@ -21,9 +23,17 @@ public class DefaultAuditLogger : IAuditLogger
         string? failureReason = null,
         Guid? userId = null,
         string? ipAddress = null,
-        string? userAgent = null)
+        string? userAgent = null,
+        string? identifier = null,
+        Dictionary<string, string?>? details = null)
     {
         if (!_options.EnableAuditLogging) return;
+
+        string? additionalData = null;
+        if (details != null && details.Count > 0)
+        {
+            additionalData = JsonSerializer.Serialize(details, _jsonOptions);
+        }
 
         var log = new AuditLog
         {
@@ -35,9 +45,12 @@ public class DefaultAuditLogger : IAuditLogger
             UserId = userId,
             IPAddress = ipAddress,
             UserAgent = userAgent,
+            Identifier = identifier,
+            AdditionalData = additionalData,
             Timestamp = DateTime.UtcNow
         };
 
         await _repository.CreateAsync(log);
+        await _repository.SaveChangesAsync();
     }
 }

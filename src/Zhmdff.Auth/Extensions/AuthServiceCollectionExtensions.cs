@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Threading.RateLimiting;
+using System.Text.Json.Serialization;
 
 namespace Zhmdff.Auth;
 
@@ -65,7 +66,9 @@ public static class AuthServiceCollectionExtensions
         // Enforce PascalCase for consistency between NuGet and NPM
         services.ConfigureHttpJsonOptions(opt =>
         {
+            opt.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             opt.SerializerOptions.PropertyNamingPolicy = null; // Default PascalCase
+            opt.SerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
         });
 
         services.AddAuthDbContext<TUser, TContext>(options);
@@ -125,6 +128,7 @@ public static class AuthServiceCollectionExtensions
         services.TryAddScoped<IRoleRepository, RoleRepository<TUser>>();
         services.TryAddScoped<IPermissionRepository, PermissionRepository<TUser>>();
         services.TryAddScoped<IPasswordResetOtpRepository, PasswordResetOtpRepository<TUser>>();
+        services.TryAddScoped<IPasswordHistoryRepository, PasswordHistoryRepository<TUser>>();
     }
 
     private static void AddAuthServices<TUser>(this IServiceCollection services, AuthPackageOptions options)
@@ -140,12 +144,39 @@ public static class AuthServiceCollectionExtensions
         services.TryAddScoped<IUserClaimsEnricher, DefaultUserClaimsEnricher>();
 
         // Core Aggregate Dependency
-        services.TryAddScoped<AuthServiceDependencies<TUser>>();
+        services.TryAddScoped<AuthServiceDependencies<TUser>>(sp => new AuthServiceDependencies<TUser>(
+            sp.GetRequiredService<IUserRepository<TUser>>(),
+            sp.GetRequiredService<IRefreshTokenRepository>(),
+            sp.GetRequiredService<IPasswordResetOtpRepository>(),
+            sp.GetRequiredService<IPasswordHistoryRepository>(),
+            sp.GetRequiredService<IRoleRepository>(),
+            sp.GetRequiredService<IAuditLogger>(),
+            sp.GetRequiredService<IAuthEventHandler>(),
+            sp.GetRequiredService<IPermissionResolver>(),
+            sp.GetRequiredService<ITokenGenerator>(),
+            sp.GetRequiredService<IPasswordHasher>(),
+            sp.GetRequiredService<ILockoutPolicy>(),
+            sp.GetRequiredService<IUnitOfWork<TUser>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthPackageOptions>>()
+        ));
 
-        services.TryAddScoped<IAccountService<TUser>, AccountService<TUser>>();
-        services.TryAddScoped<ITokenService<TUser>, TokenService<TUser>>();
-        services.TryAddScoped<IMfaService<TUser>, MfaService<TUser>>();
-        services.TryAddScoped<IResetService<TUser>, ResetService<TUser>>();
+        services.TryAddScoped<AccountService<TUser>>();
+        services.TryAddScoped<TokenService<TUser>>();
+        services.TryAddScoped<MfaService<TUser>>();
+        services.TryAddScoped<ResetService<TUser>>();
+
+        // Logging Decorators for internal services
+        services.TryAddScoped<IAccountService<TUser>>(sp => 
+            new AccountServiceLoggingDecorator<TUser>(sp.GetRequiredService<AccountService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
+        
+        services.TryAddScoped<ITokenService<TUser>>(sp => 
+            new TokenServiceLoggingDecorator<TUser>(sp.GetRequiredService<TokenService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
+            
+        services.TryAddScoped<IMfaService<TUser>>(sp => 
+            new MfaServiceLoggingDecorator<TUser>(sp.GetRequiredService<MfaService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
+            
+        services.TryAddScoped<IResetService<TUser>>(sp => 
+            new ResetServiceLoggingDecorator<TUser>(sp.GetRequiredService<ResetService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
 
         if (options.PasswordReset.Enabled)
         {
@@ -159,17 +190,19 @@ public static class AuthServiceCollectionExtensions
             services.AddHttpClient(clientName);
         }
 
+        // Main Facade with Logging
         services.AddScoped<AuthService<TUser>>();
         services.TryAddScoped<IAuthService<TUser>>(sp =>
         {
             var inner = sp.GetRequiredService<AuthService<TUser>>();
-            var logger = sp.GetRequiredService<IAuditLogger>();
-            return new AuthServiceLoggingDecorator<TUser>(inner, logger);
+            return new AuthServiceLoggingDecorator<TUser>(inner);
         });
+
         services.TryAddScoped<IAdminService, AdminService<TUser>>();
 
         if (options.OAuth.Enabled)
         {
+            services.AddHttpClient();
             if (options.OAuth.Google.Enabled) services.AddScoped<IOAuthProvider, GoogleAuthProvider>();
             if (options.OAuth.GitHub.Enabled) services.AddScoped<IOAuthProvider, GitHubAuthProvider>();
             if (options.OAuth.Facebook.Enabled) services.AddScoped<IOAuthProvider, FacebookAuthProvider>();

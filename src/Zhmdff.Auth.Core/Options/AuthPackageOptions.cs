@@ -12,6 +12,16 @@ public enum AuthPreset
     Solo
 }
 
+public enum RoleSeedPreset
+{
+    /// <summary>No roles are seeded automatically.</summary>
+    None,
+    /// <summary>Only the SuperAdmin role is seeded (default).</summary>
+    OnlySuperAdmin,
+    /// <summary>Seeds SuperAdmin, Admin, Moderator, and User roles.</summary>
+    Full
+}
+
 public class AuthPackageOptions
 {
     /// <summary>
@@ -87,6 +97,10 @@ public class AuthPackageOptions
         if (!string.IsNullOrEmpty(saCreate) && bool.TryParse(saCreate, out var createSa))
             opt.SuperAdmin.CreateIfNotExists = createSa;
 
+        var saSeedPreset = Get(config, "Auth:SuperAdmin:SeedPreset", "AUTH_SUPERADMIN_SEED_PRESET");
+        if (!string.IsNullOrEmpty(saSeedPreset) && Enum.TryParse<RoleSeedPreset>(saSeedPreset, true, out var seedPreset))
+            opt.SuperAdmin.SeedPreset = seedPreset;
+
         // ENV Secret
         var envSecret = Get(config, "Auth:EnvSecret", "AUTH_ENV_SECRET");
         if (!string.IsNullOrEmpty(envSecret)) opt.EnvSecret = envSecret;
@@ -102,6 +116,12 @@ public class AuthPackageOptions
 
         var emergKey = Get(config, "Auth:EmergencyAccess:Key", "AUTH_EMERGENCY_ACCESS_KEY");
         if (!string.IsNullOrEmpty(emergKey)) opt.EmergencyAccess.Key = emergKey;
+
+        var emergIps = Get(config, "Auth:EmergencyAccess:AllowedIps", "AUTH_EMERGENCY_ACCESS_ALLOWED_IPS");
+        if (!string.IsNullOrEmpty(emergIps))
+        {
+            opt.EmergencyAccess.AllowedIps = emergIps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        }
 
         // Password Policy
         if (int.TryParse(
@@ -495,6 +515,7 @@ public class PasswordOptions
     public int BcryptWorkFactor { get; set; } = 11;
     public bool RequireDigit { get; set; } = true;
     public bool RequireSpecialChar { get; set; } = false;
+    public int PasswordHistoryLimit { get; set; } = 3;
 }
 
 public class SuperAdminOptions
@@ -523,6 +544,12 @@ public class SuperAdminOptions
     /// Hierarchical key: <c>Auth:SuperAdmin:CreateIfNotExists</c> | Flat/env key: <c>AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS</c>
     /// </summary>
     public bool CreateIfNotExists { get; set; } = true;
+
+    /// <summary>
+    /// Preset for seeding roles during SuperAdmin creation.
+    /// Hierarchical key: <c>Auth:SuperAdmin:SeedPreset</c> | Flat/env key: <c>AUTH_SUPERADMIN_SEED_PRESET</c>
+    /// </summary>
+    public RoleSeedPreset SeedPreset { get; set; } = RoleSeedPreset.OnlySuperAdmin;
 
     public const string RoleName = "SuperAdmin";
 }
@@ -656,6 +683,12 @@ public class PasswordResetOptions
     /// Hierarchical key: <c>Auth:PasswordReset:BrevoApiKey</c> | Flat/env key: <c>AUTH_BREVO_API_KEY</c>
     /// </summary>
     public string BrevoApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Cooldown between resending OTP codes in seconds (default: 60).
+    /// Hierarchical key: <c>Auth:PasswordReset:ResendCooldownSeconds</c> | Flat/env key: <c>AUTH_PASSWORD_RESET_RESEND_COOLDOWN</c>
+    /// </summary>
+    public int ResendCooldownSeconds { get; set; } = 60;
 
     /// <summary>
     /// OTP validity window in minutes (default: 10).

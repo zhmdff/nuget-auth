@@ -1,30 +1,26 @@
-
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 
 namespace Zhmdff.Auth;
 
 /// <summary>
-/// Sends transactional emails via the Brevo (Sendinblue) v3 REST API.
-/// Requires AUTH_BREVO_API_KEY to be configured.
+/// Built-in implementation of IMailSender using Brevo (Sendinblue) API v3.
 /// </summary>
 public class BrevoMailSender : IMailSender
 {
+    private readonly IHttpClientFactory _httpClientFactory;
     private readonly AuthPackageOptions _options;
-    private readonly HttpClient _http;
     private readonly ILogger<BrevoMailSender> _logger;
 
     public BrevoMailSender(
-        IOptions<AuthPackageOptions> options,
         IHttpClientFactory httpClientFactory,
+        IOptions<AuthPackageOptions> options,
         ILogger<BrevoMailSender> logger)
     {
+        _httpClientFactory = httpClientFactory;
         _options = options.Value;
-        _http = httpClientFactory.CreateClient("Zhmdff.Auth.Brevo");
         _logger = logger;
     }
 
@@ -32,65 +28,67 @@ public class BrevoMailSender : IMailSender
     {
         var apiKey = _options.PasswordReset.BrevoApiKey;
         var fromEmail = _options.PasswordReset.FromAddress ?? "noreply@example.com";
+        var fromName = _options.ProjectId ?? "Zhmdff Auth";
 
         if (string.IsNullOrEmpty(apiKey))
         {
-            _logger.LogWarning("[BrevoMailSender] Cannot send email: AUTH_BREVO_API_KEY is not configured.");
+            _logger.LogWarning("[BrevoMailSender] Brevo API Key is not configured. Email to {To} was not sent.", to);
             return;
         }
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
-        request.Headers.Add("api-key", apiKey);
+        var client = _httpClientFactory.CreateClient("Zhmdff.Auth.Brevo");
+        client.DefaultRequestHeaders.Add("api-key", apiKey);
 
-        var payload = new BrevoEmailRequest
+        var payload = new BrevoEmailPayload
         {
-            Sender = new BrevoContact { Email = fromEmail, Name = "Auth Service" },
+            Sender = new BrevoContact { Name = fromName, Email = fromEmail },
             To = new List<BrevoContact> { new BrevoContact { Email = to } },
             Subject = subject,
             HtmlContent = htmlBody
         };
 
-        request.Content = JsonContent.Create(payload);
-
         try
         {
-            var response = await _http.SendAsync(request);
+            var response = await client.PostAsJsonAsync("https://api.brevo.com/v3/smtp/email", payload);
             if (!response.IsSuccessStatusCode)
             {
-                var body = await response.Content.ReadAsStringAsync();
-                _logger.LogError(
-                    "[BrevoMailSender] Brevo returned {Status}: {Body}",
-                    (int)response.StatusCode, body);
+                var errorBody = await response.Content.ReadAsStringAsync();
+                _logger.LogError("[BrevoMailSender] Failed to send email. Status: {Status}, Error: {Error}", 
+                    (int)response.StatusCode, errorBody);
+            }
+            else
+            {
+                _logger.LogInformation("[BrevoMailSender] Email successfully sent to {To}", to);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[BrevoMailSender] Failed to send email to {To}", to);
+            _logger.LogError(ex, "[BrevoMailSender] Exception occurred while sending email to {To}", to);
         }
     }
 
-    private class BrevoEmailRequest
+    private class BrevoEmailPayload
     {
         [JsonPropertyName("sender")]
-        public BrevoContact Sender { get; set; } = new();
+        public BrevoContact Sender { get; set; } = null!;
 
         [JsonPropertyName("to")]
-        public List<BrevoContact> To { get; set; } = new();
+        public List<BrevoContact> To { get; set; } = null!;
 
         [JsonPropertyName("subject")]
-        public string Subject { get; set; } = string.Empty;
+        public string Subject { get; set; } = null!;
 
         [JsonPropertyName("htmlContent")]
-        public string HtmlContent { get; set; } = string.Empty;
+        public string HtmlContent { get; set; } = null!;
     }
 
     private class BrevoContact
     {
-        [JsonPropertyName("email")]
-        public string Email { get; set; } = string.Empty;
-
         [JsonPropertyName("name")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Name { get; set; }
+
+        [JsonPropertyName("email")]
+        public string Email { get; set; } = null!;
     }
 }

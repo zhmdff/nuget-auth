@@ -33,6 +33,7 @@ public interface IAuditLogRepository
     Task<AuditLog> CreateAsync(AuditLog log);
     Task<IEnumerable<AuditLog>> GetByUserIdAsync(Guid userId);
     Task<PagedResult<AuditLog>> QueryAsync(AuditLogQuery query);
+    Task SaveChangesAsync();
 }
 
 public interface IRoleRepository
@@ -70,6 +71,12 @@ public interface IPasswordResetOtpRepository
     Task DeleteExpiredAsync(DateTime before);
 }
 
+public interface IPasswordHistoryRepository
+{
+    Task<PasswordHistory> CreateAsync(PasswordHistory history);
+    Task<List<PasswordHistory>> GetRecentByUserIdAsync(Guid userId, int limit);
+}
+
 public interface IUnitOfWork<TUser> where TUser : BaseAuthUser
 {
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
@@ -79,8 +86,13 @@ public interface IUnitOfWork<TUser> where TUser : BaseAuthUser
 public record AuditLogQuery(
     Guid? UserId = null,
     string? ActionType = null,
+    string? EntityName = null,
+    string? EntityId = null,
+    string? IPAddress = null,
+    string? Identifier = null,
     bool? IsSuccess = null,
     DateTime? From = null,
     DateTime? To = null,
     int Page = 1,
     int PageSize = 50);
+

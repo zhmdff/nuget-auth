@@ -52,6 +52,11 @@ public static class AuthMiddlewareExtensions
             app.UseCors(b => b.WithOrigins(options.FrontendUrl).AllowAnyHeader().AllowAnyMethod().AllowCredentials());
         }
 
+        if (options.RateLimit.EnableRateLimiting)
+        {
+            app.UseRateLimiter();
+        }
+
         if (options.EmergencyAccess.Enabled)
         {
             app.UseEmergencyAccess<TUser>();

@@ -88,14 +88,42 @@ public class SuperAdminSeeder<TUser> : IHostedService where TUser : BaseAuthUser
 
         await DbTransactionHelper.ExecuteInTransactionAsync(dbContext, async () =>
         {
+            // Seed other custom roles if Full preset is chosen
+            if (options.SeedPreset == RoleSeedPreset.Full)
+            {
+                var customRoles = new[] { "Admin", "Moderator", "User" };
+                foreach (var role in customRoles)
+                {
+                    var r = await roleRepo.GetByNameAsync(role.ToUpperInvariant());
+                    if (r == null)
+                    {
+                        await roleRepo.CreateAsync(new Role
+                        {
+                            Name = role,
+                            NormalizedName = role.ToUpperInvariant(),
+                            Description = $"{role} role.",
+                            IsSystem = false,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        _logger.LogInformation($"[SuperAdminSeeder] Created {role} role.");
+                    }
+                }
+            }
+
             await userRepo.CreateAsync(superAdmin);
             await dbContext.SaveChangesAsync(cancellationToken);
 
             await roleRepo.AssignRoleToUserAsync(superAdmin.Id, existingRole.Id, null);
 
             await auditLogger.LogAsync(
-                "SuperAdminSeed", true, "User",
-                superAdmin.Id.ToString(), null, superAdmin.Id, "SYSTEM", "Zhmdff.Auth");
+                actionType: "SuperAdminSeed",
+                isSuccess: true,
+                entityName: "User",
+                entityId: superAdmin.Id.ToString(),
+                userId: superAdmin.Id,
+                ipAddress: "SYSTEM",
+                userAgent: "Zhmdff.Auth",
+                identifier: options.Email ?? options.Username);
 
             await dbContext.SaveChangesAsync(cancellationToken);
             return Result.Succeeded();

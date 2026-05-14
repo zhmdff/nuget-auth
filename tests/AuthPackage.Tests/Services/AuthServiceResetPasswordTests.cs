@@ -35,11 +35,16 @@ public class AuthServiceResetPasswordTests
 
     private ResetService<TestUser> CreateService()
     {
+        var passHistoryRepo = new Mock<IPasswordHistoryRepository>();
+        passHistoryRepo.Setup(r => r.GetRecentByUserIdAsync(It.IsAny<Guid>(), It.IsAny<int>())).ReturnsAsync(new List<PasswordHistory>());
+
         var deps = new AuthServiceDependencies<TestUser>(
             _userRepo.Object,
             new RefreshTokenRepository<TestUser>(_context),
             _otpRepo.Object,
+            passHistoryRepo.Object,
             new Mock<IRoleRepository>().Object,
+            new Mock<IAuditLogger>().Object,
             _events.Object,
             new DefaultPermissionResolver(new Mock<IRoleRepository>().Object, new Mock<IPermissionRepository>().Object, _options.Value.SuperAdmin),
             new Mock<ITokenGenerator>().Object,
@@ -67,6 +72,7 @@ public class AuthServiceResetPasswordTests
         _userRepo.Setup(r => r.GetByIdentifierAsync(user.Email)).ReturnsAsync(user);
         _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otp);
         _passHash.Setup(h => h.HashPassword("NewStrongPass123!")).Returns("new_hash");
+        _passHash.Setup(h => h.VerifyPassword("NewStrongPass123!", It.IsAny<string>())).Returns(false);
 
         // Add some existing tokens to the in-memory DB to verify revocation
         _context.Set<RefreshToken>().Add(new RefreshToken { UserId = user.Id, TokenHash = "t1", IsRevoked = false });

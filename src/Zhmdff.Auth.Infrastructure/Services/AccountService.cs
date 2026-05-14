@@ -7,10 +7,9 @@ namespace Zhmdff.Auth;
 public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUser> where TUser : BaseAuthUser, new()
 {
     private readonly ITokenService<TUser> _tokenService;
-    private readonly IPasswordHasher _passwordHasher;
     private readonly ILockoutPolicy _lockoutPolicy;
     private readonly IRegistrationPolicy<TUser> _registrationPolicy;
-    private readonly PasswordOptions _passwordOptions;
+    private readonly IAuditLogger _auditLogger;
 
     public AccountService(
         AuthServiceDependencies<TUser> deps,
@@ -18,11 +17,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         IRegistrationPolicy<TUser> registrationPolicy,
         ILogger<AccountService<TUser>> logger) : base(deps, logger)
     {
-        _tokenService = tokenService;
-        _registrationPolicy = registrationPolicy;
-        _passwordHasher = deps.PasswordHasher;
+        _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
+        _registrationPolicy = registrationPolicy ?? throw new ArgumentNullException(nameof(registrationPolicy));
         _lockoutPolicy = deps.LockoutPolicy;
-        _passwordOptions = _options.Password;
+        _auditLogger = deps.AuditLogger;
     }
 
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
@@ -33,8 +31,8 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         var policyResult = await _registrationPolicy.ValidateRegistrationAsync(request, caller);
         if (!policyResult.Success) return new AuthResult { Success = false, ErrorMessage = policyResult.ErrorMessage };
 
-        var passwordError = PasswordValidator.Validate(request.Password, _passwordOptions);
-        if (passwordError != null) return new AuthResult { Success = false, ErrorMessage = passwordError };
+        var passwordResult = ValidatePasswordStrength(request.Password);
+        if (!passwordResult.Success) return passwordResult;
 
         var existing = await _userRepository.GetByIdentifierAsync(request.Email ?? request.UserName ?? request.PhoneNumber ?? request.Identifier ?? "");
         if (existing != null) return new AuthResult { Success = false, ErrorMessage = "User already exists" };
@@ -69,6 +67,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         return await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             await _userRepository.CreateAsync(user);
+            
+            // Record initial password to history
+            await AddToPasswordHistoryAsync(user.Id, user.PasswordHash);
+
             await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnUserCreatedAsync(user);
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
@@ -99,7 +101,21 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             await _userRepository.UpdateAsync(user);
             await _unitOfWork.SaveChangesAsync();
 
-            if (!wasLockedBefore && _lockoutPolicy.IsLockedOut(user)) await _eventHandler.OnAccountLockedAsync(user);
+            if (!wasLockedBefore && _lockoutPolicy.IsLockedOut(user))
+            {
+                await _eventHandler.OnAccountLockedAsync(user);
+                await _auditLogger.LogAsync(
+                    "AccountLocked", 
+                    true, 
+                    "User", 
+                    user.Id.ToString(), 
+                    "Consecutive failed login attempts", 
+                    user.Id, 
+                    metadata.IpAddress, 
+                    metadata.UserAgent,
+                    request.Identifier);
+            }
+            
             await _eventHandler.OnLoginFailureAsync(request.Identifier, "Invalid password");
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
@@ -116,12 +132,12 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
 
         if (user == null)
         {
-            user = await LinkSocialToExistingUserAsync(provider, providerUserId, email);
+            user = await LinkSocialToExistingUserAsync(provider, providerUserId, email, metadata);
         }
 
         if (user == null)
         {
-            var registrationResult = await ProvisionSocialUserAsync(provider, providerUserId, email, fullName);
+            var registrationResult = await ProvisionSocialUserAsync(provider, providerUserId, email, fullName, metadata);
             if (!registrationResult.Success) return new AuthResult { Success = false, ErrorMessage = registrationResult.ErrorMessage };
 
             user = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
@@ -159,19 +175,34 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         var user = await _userRepository.GetByIdAsync(userId);
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
+        if (!string.IsNullOrEmpty(user.SocialProvider))
+        {
+            return new AuthResult { Success = false, ErrorMessage = $"This account is linked with {user.SocialProvider}. Please manage your credentials through {user.SocialProvider}." };
+        }
+
         if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash)) return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
 
-        var passwordError = PasswordValidator.Validate(newPassword, _passwordOptions);
-        if (passwordError != null) return new AuthResult { Success = false, ErrorMessage = passwordError };
+        if (currentPassword == newPassword) return new AuthResult { Success = false, ErrorMessage = "New password cannot be the same as current password" };
+
+        var passwordResult = ValidatePasswordStrength(newPassword);
+        if (!passwordResult.Success) return passwordResult;
+
+        // Check password history
+        var historyCheck = await EnforcePasswordHistoryAsync(userId, newPassword);
+        if (!historyCheck.Success) return historyCheck;
 
         user.PasswordHash = _passwordHasher.HashPassword(newPassword);
         await _userRepository.UpdateAsync(user);
+
+        // Record to history
+        await AddToPasswordHistoryAsync(userId, user.PasswordHash);
+
         await _unitOfWork.SaveChangesAsync();
         await _eventHandler.OnPasswordChangedAsync(user);
         return new AuthResult { Success = true };
     }
 
-    private async Task<TUser?> LinkSocialToExistingUserAsync(string provider, string providerUserId, string email)
+    private async Task<TUser?> LinkSocialToExistingUserAsync(string provider, string providerUserId, string email, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdentifierAsync(email);
         if (user == null) return null;
@@ -183,10 +214,22 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         await _userRepository.UpdateAsync(user);
         await _unitOfWork.SaveChangesAsync();
 
+        await _auditLogger.LogAsync(
+            "SocialAccountLinked", 
+            true, 
+            "User", 
+            user.Id.ToString(), 
+            null, 
+            user.Id, 
+            metadata.IpAddress, 
+            metadata.UserAgent,
+            email,
+            new Dictionary<string, string?> { ["Provider"] = provider });
+
         return user;
     }
 
-    private async Task<Result> ProvisionSocialUserAsync(string provider, string providerUserId, string email, string? fullName)
+    private async Task<Result> ProvisionSocialUserAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
     {
         if (_options.Preset == AuthPreset.Solo) return Result.Failure("Unauthorized login attempt.");
         if (_options.Preset == AuthPreset.Restricted) return Result.Failure("No existing account found for this email.");
@@ -207,6 +250,18 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         await _userRepository.CreateAsync(user);
         await _unitOfWork.SaveChangesAsync();
         await _eventHandler.OnUserCreatedAsync(user);
+
+        await _auditLogger.LogAsync(
+            "SocialAccountProvisioned", 
+            true, 
+            "User", 
+            user.Id.ToString(), 
+            null, 
+            user.Id, 
+            metadata.IpAddress, 
+            metadata.UserAgent,
+            email,
+            new Dictionary<string, string?> { ["Provider"] = provider });
 
         return Result.Succeeded();
     }

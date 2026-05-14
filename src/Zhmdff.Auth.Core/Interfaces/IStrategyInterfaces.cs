@@ -1,5 +1,4 @@
 
-
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 
@@ -27,6 +26,25 @@ public interface ILockoutPolicy
 
 public interface IAuditLogger
 {
+    /// <summary>
+    /// Persists a security audit record to the database.
+    /// </summary>
+    /// <param name="actionType">Normalized action name, e.g. "Login", "PasswordChange", "RoleAssigned".</param>
+    /// <param name="isSuccess">Whether the action succeeded.</param>
+    /// <param name="entityName">Name of the affected entity type, e.g. "User", "Role".</param>
+    /// <param name="entityId">ID of the affected entity.</param>
+    /// <param name="failureReason">Internal failure reason — never expose raw values to end-users.</param>
+    /// <param name="userId">The authenticated actor performing the action. Null for unauthenticated attempts.</param>
+    /// <param name="ipAddress">Client IP address from request metadata.</param>
+    /// <param name="userAgent">Client User-Agent from request metadata.</param>
+    /// <param name="identifier">
+    /// Raw login identifier (email / username / phone) supplied by the caller.
+    /// Captured even on failed attempts where <paramref name="userId"/> cannot be resolved.
+    /// </param>
+    /// <param name="details">
+    /// Extra contextual key-value pairs serialized to JSON and stored in <c>AuditLog.AdditionalData</c>.
+    /// Examples: role name on assignment, changed fields on profile update, social provider name.
+    /// </param>
     Task LogAsync(
         string actionType,
         bool isSuccess,
@@ -35,7 +53,9 @@ public interface IAuditLogger
         string? failureReason = null,
         Guid? userId = null,
         string? ipAddress = null,
-        string? userAgent = null);
+        string? userAgent = null,
+        string? identifier = null,
+        Dictionary<string, string?>? details = null);
 }
 
 public interface IAuthEventHandler
@@ -48,6 +68,7 @@ public interface IAuthEventHandler
     Task OnAccountLockedAsync(BaseAuthUser user);
     Task OnEmergencyAccessUsedAsync(string ipAddress);
 }
+
 public interface IPermissionResolver
 {
     Task<bool> HasPermissionAsync(Guid userId, string permission);
@@ -56,6 +77,7 @@ public interface IPermissionResolver
     bool IsSuperAdmin(BaseAuthUser user);
     Task<bool> IsSuperAdminAsync(BaseAuthUser user);
 }
+
 public interface IUserClaimsEnricher
 {
     Task<IEnumerable<Claim>> EnrichAsync(BaseAuthUser user);

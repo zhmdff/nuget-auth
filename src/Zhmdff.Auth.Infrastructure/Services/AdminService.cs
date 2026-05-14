@@ -32,15 +32,32 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
 
     private async Task<Result> AuthorizeAsync(ClaimsPrincipal caller, string permission)
     {
-        var roles = caller.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+        if (!caller.Identity?.IsAuthenticated ?? true)
+        {
+            _logger.LogWarning("Authorization failed: User is not authenticated.");
+            return Result.Failure("Unauthorized");
+        }
+
+        var roles = caller.FindAll(ClaimTypes.Role).Select(c => c.Value)
+            .Concat(caller.FindAll("role").Select(c => c.Value)) // Fallback for standard JWT 'role' claim
+            .Distinct()
+            .ToList();
+
         if (_permissionResolver.IsSuperAdmin(roles)) return Result.Succeeded();
 
-        var userIdClaim = caller.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!Guid.TryParse(userIdClaim, out var userId)) return Result.Failure("Unauthorized");
+        var userIdClaim = caller.FindFirst(ClaimTypes.NameIdentifier)?.Value 
+                         ?? caller.FindFirst("sub")?.Value; // Fallback for standard JWT 'sub' claim
+
+        if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
+        {
+            _logger.LogWarning("Authorization failed: Missing or invalid User ID claim.");
+            return Result.Failure("Unauthorized");
+        }
 
         if (await _permissionResolver.HasPermissionAsync(userId, permission))
             return Result.Succeeded();
 
+        _logger.LogWarning("Authorization failed: User {UserId} does not have permission {Permission}.", userId, permission);
         return Result.Failure("Forbidden");
     }
 
@@ -77,7 +94,18 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         await _userRepository.UpdateAsync(user);
 
         var action = isActive ? "UserActivated" : "UserDeactivated";
-        await _auditLogger.LogAsync(action, true, "User", userId.ToString(), null, performedByUserId, null, null);
+        
+        await _auditLogger.LogAsync(
+            action, 
+            true, 
+            "User", 
+            userId.ToString(), 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            user.Email ?? user.UserName);
+
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
     }
@@ -94,7 +122,17 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         user.IsActive = false;
         await _userRepository.UpdateAsync(user);
 
-        await _auditLogger.LogAsync("UserSoftDeleted", true, "User", userId.ToString(), null, performedByUserId, null, null);
+        await _auditLogger.LogAsync(
+            "UserSoftDeleted", 
+            true, 
+            "User", 
+            userId.ToString(), 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            user.Email ?? user.UserName);
+
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
     }
@@ -123,8 +161,24 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
 
         await _roleRepository.AssignRoleToUserAsync(userId, roleId, performedByUserId);
 
-        await _auditLogger.LogAsync("RoleAssigned", true, "User", userId.ToString(),
-            null, performedByUserId, null, null);
+        var details = new Dictionary<string, string?>
+        {
+            ["RoleName"] = role.Name,
+            ["RoleId"] = roleId.ToString()
+        };
+
+        await _auditLogger.LogAsync(
+            "RoleAssigned", 
+            true, 
+            "User", 
+            userId.ToString(),
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            user.Email ?? user.UserName,
+            details);
+
         await _eventHandler.OnRoleAssignedAsync(user, role.Name);
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
@@ -132,11 +186,32 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
 
     public async Task<Result> RemoveRoleFromUserAsync(ClaimsPrincipal caller, Guid userId, Guid roleId, Guid performedByUserId)
     {
-        var auth = await AuthorizeAsync(caller, "Roles.Assign"); // Use appropriate permission
+        var auth = await AuthorizeAsync(caller, "Roles.Assign");
         if (!auth.Success) return auth;
 
+        var user = await _userRepository.GetByIdAsync(userId);
+        var role = await _roleRepository.GetByIdAsync(roleId);
+        
         await _roleRepository.RemoveRoleFromUserAsync(userId, roleId);
-        await _auditLogger.LogAsync("RoleRemoved", true, "User", userId.ToString(), null, performedByUserId, null, null);
+        
+        var details = new Dictionary<string, string?>
+        {
+            ["RoleName"] = role?.Name,
+            ["RoleId"] = roleId.ToString()
+        };
+
+        await _auditLogger.LogAsync(
+            "RoleRemoved", 
+            true, 
+            "User", 
+            userId.ToString(), 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            user?.Email ?? user?.UserName,
+            details);
+
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
     }
@@ -167,7 +242,25 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         };
 
         await _roleRepository.CreateAsync(role);
-        await _auditLogger.LogAsync("RoleCreated", true, "Role", role.Id.ToString(), null, performedByUserId, null, null);
+        
+        var details = new Dictionary<string, string?>
+        {
+            ["RoleName"] = role.Name,
+            ["Description"] = role.Description
+        };
+
+        await _auditLogger.LogAsync(
+            "RoleCreated", 
+            true, 
+            "Role", 
+            role.Id.ToString(), 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            null,
+            details);
+
         await _unitOfWork.SaveChangesAsync();
         return Result<Role>.Succeeded(role);
     }
@@ -178,8 +271,25 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         if (!auth.Success) return auth;
 
         await _roleRepository.AssignPermissionAsync(roleId, permissionId);
-        await _auditLogger.LogAsync("PermissionAssignedToRole", true, "RolePermission",
-            $"{roleId}:{permissionId}", null, performedByUserId, null, null);
+        
+        var details = new Dictionary<string, string?>
+        {
+            ["RoleId"] = roleId.ToString(),
+            ["PermissionId"] = permissionId.ToString()
+        };
+
+        await _auditLogger.LogAsync(
+            "PermissionAssignedToRole", 
+            true, 
+            "RolePermission",
+            $"{roleId}:{permissionId}", 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            null,
+            details);
+
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
     }
@@ -190,8 +300,25 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         if (!auth.Success) return auth;
 
         await _roleRepository.RemovePermissionAsync(roleId, permissionId);
-        await _auditLogger.LogAsync("PermissionRemovedFromRole", true, "RolePermission",
-            $"{roleId}:{permissionId}", null, performedByUserId, null, null);
+        
+        var details = new Dictionary<string, string?>
+        {
+            ["RoleId"] = roleId.ToString(),
+            ["PermissionId"] = permissionId.ToString()
+        };
+
+        await _auditLogger.LogAsync(
+            "PermissionRemovedFromRole", 
+            true, 
+            "RolePermission",
+            $"{roleId}:{permissionId}", 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            null,
+            details);
+
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
     }
@@ -212,11 +339,18 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         var auth = await AuthorizeAsync(caller, "Permissions.Create");
         if (!auth.Success) return Result<Permission>.Failure(auth.ErrorMessage!);
 
+        var normalizedName = name.Trim().ToUpperInvariant();
+        var existing = await _permissionRepository.GetByNameAsync(normalizedName);
+        if (existing != null)
+        {
+            return Result<Permission>.Failure("PermissionAlreadyExists");
+        }
+
         var parts = name.Split('.', 2);
         var permission = new Permission
         {
             Name = name.Trim(),
-            NormalizedName = name.Trim().ToUpperInvariant(),
+            NormalizedName = normalizedName,
             Description = description,
             Resource = parts.Length > 0 ? parts[0] : null,
             Action = parts.Length > 1 ? parts[1] : null,
@@ -224,8 +358,26 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         };
 
         await _permissionRepository.CreateAsync(permission);
-        await _auditLogger.LogAsync("PermissionCreated", true, "Permission",
-            permission.Id.ToString(), null, performedByUserId, null, null);
+        
+        var details = new Dictionary<string, string?>
+        {
+            ["PermissionName"] = permission.Name,
+            ["Resource"] = permission.Resource,
+            ["Action"] = permission.Action
+        };
+
+        await _auditLogger.LogAsync(
+            "PermissionCreated", 
+            true, 
+            "Permission",
+            permission.Id.ToString(), 
+            null, 
+            performedByUserId, 
+            null, 
+            null,
+            null,
+            details);
+
         await _unitOfWork.SaveChangesAsync();
         return Result<Permission>.Succeeded(permission);
     }

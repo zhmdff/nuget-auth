@@ -1,154 +1,163 @@
-# Zhmdff.Auth — Enterprise Authentication for ASP.NET Core 8
+# 📦 Zhmdff.Auth — Master Documentation
 
-Zhmdff.Auth is a production-ready, modular authentication library that eliminates at least 40 hours of repetitive identity infrastructure coding. It provides a complete identity system with Dynamic RBAC, Audit Logging, TOTP 2FA, Social Login, and Enterprise-grade security out of the box.
+**Version:** `3.4.0` | **Target Runtime:** `.NET 8` | **License:** MIT
+
+Comprehensive authentication and identity management package for ASP.NET Core. Designed for high-performance, modularity, and seamless integration with modern frontend frameworks.
 
 ---
 
-## 🏗 Architecture Overview
+## 🏗 Architecture & Data Flow
 
+### Component Map
+| Namespace | Responsibility |
+|:---|:---|
+| `Zhmdff.Auth` | Minimal API Endpoints, Middleware, Service Registration. |
+| `Zhmdff.Auth.Core` | Entities, DTOs, Interfaces, Domain Logic, Options. |
+| `Zhmdff.Auth.Infrastructure` | EF Core Context, Repositories, Service Implementations, Social Providers. |
+
+### Dependency Graph
 ```mermaid
 graph TD
-    Client[Web/Mobile Client] -->|HTTP/HTTPS| Web[Zhmdff.Auth]
-    Web -->|Minimal APIs| Infrastructure[Zhmdff.Auth.Infrastructure]
-    Infrastructure -->|Logic| Core[Zhmdff.Auth.Core]
-    Infrastructure -->|EF Core| DB[(PostgreSQL / MSSQL)]
+    Client[Web/Mobile Client] -->|HTTP Request| Middleware[Auth Middleware]
+    Middleware -->|Route Matching| Endpoints[Minimal API Endpoints]
+    Endpoints -->|Invoke| Facade[IAuthService / IAdminService]
+    Facade -->|Logic| Services[Account/Token/Mfa/Reset Services]
+    Services -->|Data Access| Repos[Repositories]
+    Repos -->|EF Core| DB[(SQL Server / PostgreSQL)]
 ```
 
----
-
-## 🚀 Key Features
-
-*   **Access Presets**: Control instance access with **Public**, **Restricted**, or **Solo** modes.
-*   **Multi-Identifier Login**: Authenticate via **Email**, **Username**, or **Phone Number**.
-*   **Dynamic RBAC**: Create roles and permissions on-the-fly via Admin API.
-*   **JWT Hardening**: Access tokens + rotating Refresh Tokens with family-level revocation.
-*   **Social OAuth**: Generic provider system for **Google**, **GitHub**, **Facebook**, and **Apple**.
-*   **Database Agnostic**: Support for **PostgreSQL** and **SQL Server** via configuration.
-*   **Two-Factor Auth (TOTP)**: Built-in support for Authenticator apps.
-*   **User Profiles**: Support for full names, **profile photos**, and custom properties.
-*   **Emergency Access**: "Break-glass" system for SuperAdmin access via secure headers.
-*   **Automated Audit Trail**: Async background logging of every action.
+### DI Lifetimes & Scope Rules
+| Service | Lifetime | Purpose |
+|:---|:---|:---|
+| `IAuthService<TUser>` | Scoped | Primary facade for all auth operations. |
+| `IAdminService` | Scoped | Administrative user/role/permission management. |
+| `IUnitOfWork<TUser>` | Scoped | Transactional boundary for database operations. |
+| `ITokenGenerator` | Scoped | JWT and Refresh Token generation logic. |
+| `IPasswordHasher` | Scoped | BCrypt-based secure password hashing. |
+| `AuthPackageOptions` | Singleton | Centralized configuration state. |
+| `TokenCleanupService` | Hosted | Background worker for expired token pruning. |
 
 ---
 
-## 📦 Installation
+## 🌐 Global Rules & Conventions
 
-```bash
-dotnet add package Zhmdff.Auth --version 3.4.0
-dotnet add package Microsoft.EntityFrameworkCore.Design # Mandatory for migrations
-```
+| Category | Rule | Implementation |
+|:---|:---|:---|
+| **Error Format** | Consistent JSON response | `{ "Success": false, "ErrorMessage": "...", "Errors": { "Field": ["Error"] } }` |
+| **Auth Flow** | JWT + Refresh Tokens | Short-lived JWT (Header), Long-lived Refresh Token (Cookie/Body). |
+| **CORS & Cookies** | Secure Defaults | `HttpOnly`, `Secure`, `SameSite=Lax` (Env dependent). |
+| **Naming** | PascalCase | Enforced JSON serialization for compatibility across ecosystems. |
+| **Audit** | Automatic Logging | All sensitive actions (login, password change, admin ops) are audited. |
 
 ---
 
-## ⚙️ Quick Start
+## ⚙️ Configuration Reference
 
+### Configuration Tree & Environment Mapping
+The package supports hierarchical `appsettings.json`, flat keys, and Environment Variables.
+
+| AppSettings Key | Environment Variable | Default | Description |
+|:---|:---|:---|:---|
+| `Auth:Preset` | `AUTH_PRESET` | `Public` | `Public`, `Restricted`, or `Solo`. |
+| `Auth:Jwt:SecretKey` | `AUTH_JWT_SECRET` | Required | Symmetric key for signing JWTs. |
+| `Auth:Jwt:ExpiryMinutes`| `AUTH_JWT_EXP_MINUTES`| `60` | JWT validity duration. |
+| `Auth:RefreshToken:ExpiryDays` | `AUTH_REFRESH_TOKEN_EXP_DAYS` | `7` | Refresh token validity. |
+| `Auth:Database:Provider` | `AUTH_DB_PROVIDER` | `mssql` | `mssql` or `postgres`. |
+| `Auth:Database:ConnectionString`| `AUTH_DB_CONNECTION_STRING`| Required | Connection string for EF Core. |
+| `Auth:ProjectId` | `AUTH_PROJECT_ID` | Required | Unique ID embedded in JWT claims. |
+| `Auth:EnvSecret` | `AUTH_ENV_SECRET` | Required | Internal secret for environment validation. |
+| `Auth:EmergencyAccess:Enabled` | `AUTH_EMERGENCY_ACCESS_ENABLED` | `false` | Enable/Disable break-glass login. |
+| `Auth:OAuth:Enabled` | `AUTH_OAUTH_ENABLED` | `false` | Master toggle for Social Logins. |
+
+---
+
+## 📡 Complete API Endpoint Registry
+
+### Authentication Endpoints (`/auth`)
+| Method | Route | Auth | Request | Response (200) |
+|:---|:---|:---|:---|:---|
+| POST | `/auth/register` | Optional | `RegisterRequest` | `AuthResult` |
+| POST | `/auth/login` | None | `LoginRequest` | `AuthResult` |
+| POST | `/auth/refresh` | Cookie | None | `AuthResult` |
+| POST | `/auth/logout` | Cookie | None | `void` |
+| POST | `/auth/mfa/setup` | JWT | None | `TwoFactorSetupResult` |
+| POST | `/auth/mfa/verify` | None | `MfaVerifyRequest` | `AuthResult` |
+| POST | `/auth/forgot-password`| None | `ForgotPasswordRequest` | `AuthResult` |
+| POST | `/auth/reset-password` | None | `ResetPasswordRequest` | `AuthResult` |
+
+### Administration Endpoints (`/admin`)
+*All endpoints require `Admin` or `SuperAdmin` role.*
+
+| Method | Route | Request | Summary |
+|:---|:---|:---|:---|
+| GET | `/admin/users` | Query: `page`, `pageSize`, `search` | List users with pagination. |
+| PATCH | `/admin/users/{id}/status` | `SetUserStatusRequest` | Activate/Deactivate user. |
+| DELETE | `/admin/users/{id}` | None | Soft delete a user. |
+| PATCH | `/admin/users/{id}/roles` | `UserRolesRequest` | Assign/Remove roles. |
+| GET | `/admin/roles` | None | List all available roles. |
+| GET | `/admin/audit` | `AuditLogQuery` | Advanced audit trail filtering. |
+
+---
+
+## 🧩 Extension Points & Customization
+
+### 1. Custom User Entity
+Inherit from `BaseAuthUser` to add custom properties:
 ```csharp
-using Zhmdff.Auth;
+public class MyUser : BaseAuthUser 
+{
+    public string CompanyName { get; set; }
+}
+```
 
+### 2. Service Overrides
+Replace default implementations by registering them after `AddAuthPackage`:
+```csharp
+services.AddScoped<IPasswordHasher, Argon2PasswordHasher>();
+```
+
+### 3. Permission Resolver
+Customize how permissions are mapped to roles by implementing `IPermissionResolver`.
+
+---
+
+## 🚀 Setup Guide
+
+### ASP.NET Core Integration
+```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Optional: Custom User Type
-public class MyUser : BaseAuthUser {
-    public string? Department { get; set; }
-}
-
-// 2. Custom DbContext (Required for Migrations)
-public class AppDbContext : AuthDbContext<MyUser> {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
-}
-
-// 3. Register Services
-builder.Services.AddAuthPackage<MyUser, AppDbContext>(builder.Configuration);
+// 1. Register Auth Services
+builder.Services.AddAuthPackage<MyUser>(builder.Configuration);
 
 var app = builder.Build();
 
-// 4. Configure Middleware Pipeline (Order matters!)
-app.UseAuthPackage<MyUser>(applyMigrationsOnStartup: true);
-app.UseAuthentication();
-app.UseAuthorization();
-app.UseAntiforgery(); // Optional, UseAuthPackage already calls it but good to be explicit if you add your own routes
-
-// 5. Map Endpoints
-app.MapAuthEndpoints<MyUser>(); 
-app.MapAdminEndpoints<MyUser>(); 
+// 2. Map Endpoints
+app.MapAuthEndpoints<MyUser>();
+app.MapAdminEndpoints<MyUser>();
 
 app.Run();
 ```
 
 ---
 
-## 🛡 Security & CSRF
+## 🤖 AI Agent Consumption Protocol
 
-Zhmdff.Auth v3.5.0+ enforces strict CSRF protection:
-1.  **Split Storage**: Access tokens are returned in the response body (for in-memory JS storage). Refresh tokens are set in **HttpOnly, Secure, Lax** cookies.
-2.  **Antiforgery**: The backend automatically injects a JS-readable `XSRF-TOKEN` cookie.
-3.  **Automatic Validation**: All state-changing endpoints (POST/PUT/DELETE) require the `X-CSRF-TOKEN` header. 
-4.  **Frontend Support**: The `@zhmdff/auth-react` package handles these headers automatically via `apiFetch`.
+### Parsing Instructions
+- **Endpoints**: Use the tables above for exact route templates and DTO mapping.
+- **DTOs**: All DTOs are located in `Zhmdff.Auth.Core.DTOs`. Use strict PascalCase.
+- **Config**: Prefer environment variables (`AUTH_*`) for automated container configuration.
 
----
+### Recommended Prompt for Client Generation
+> "Using the Zhmdff.Auth API registry, generate a TypeScript client using Axios that handles JWT storage in memory and Refresh Tokens in HttpOnly cookies. Include interfaces for RegisterRequest, LoginRequest, and AuthResult."
 
-## 🛠 Database Migrations
-
-The `Microsoft.EntityFrameworkCore.Design` package is mandatory in your startup project for CLI tools.
-
-```bash
-dotnet add package Microsoft.EntityFrameworkCore.Design
-```
-
-To manage your schema:
-```bash
-dotnet ef migrations add Initial --context AppDbContext
-dotnet ef database update --context AppDbContext
-```
+### Breaking Changes & Compatibility
+- **v3.4.0**: Introduces `ProjectId` requirement in JWT claims.
+- **Migration**: Ensure `AUTH_PROJECT_ID` is set in all environments to avoid `Unauthorized` errors on existing tokens.
 
 ---
 
-## 🛠 Access Presets (`AUTH_PRESET`)
-
-Controls the "Gatekeeping" logic of the entire application.
-
-| Preset | Behavior |
-| :--- | :--- |
-| **`Public`** (Default) | Open for all. Anyone can register and login. |
-| **`Restricted`** | Only the **SuperAdmin** can create users. Self-registration is blocked. |
-| **`Solo`** | Registration disabled. **Strictly only the SuperAdmin** can log in. All other accounts are ignored. |
-
----
-
-## 🔑 Configuration Reference
-
-### Required Settings
-
-| Category | Hierarchical Key | Flat / Env Key | Description |
-| :--- | :--- | :--- | :--- |
-| **Preset** | `Auth:Preset` | `AUTH_PRESET` | `Public`, `Restricted`, `Solo`. |
-| **JWT** | `Auth:Jwt:SecretKey` | `AUTH_JWT_SECRET` | 32+ char signing key. |
-| **DB** | `Auth:Database:Provider` | `AUTH_DB_PROVIDER` | `postgres` or `mssql`. |
-| | `Auth:Database:ConnectionString` | `AUTH_DB_CONNECTION_STRING` | Full connection string. |
-| **urls** | `Auth:FrontendUrl` | `AUTH_FRONTEND_URL` | Frontend base URL. |
-| | `Auth:BackendUrl` | `AUTH_BACKEND_URL` | Backend base URL. |
-| **Security** | `Auth:EnvSecret` | `AUTH_ENV_SECRET` | **Required**. Secret for environment verification. |
-| **SuperAdmin**| `Auth:SuperAdmin:Email` | `AUTH_SUPERADMIN_EMAIL` | Required for Restricted/Solo presets or CreateIfNotExists=true. |
-| **CORS** | `Auth:Cors:AllowedOrigins` | `AUTH_CORS_ALLOWED_ORIGINS` | Comma-separated list of origins. |
-| | `Auth:Cors:AllowAnyOrigin` | `AUTH_CORS_ALLOW_ANY_ORIGIN` | `true` for wildcard (Dev only). |
-| | `Auth:Cors:PolicyName` | `AUTH_CORS_POLICY_NAME` | Name of custom CORS policy. |
-
-### Social Login
-
-Social login requires the master toggle `AUTH_OAUTH_ENABLED=true`.
-
-| Provider | Enabled Key | ClientId Key | ClientSecret Key |
-| :--- | :--- | :--- | :--- |
-| **Google** | `AUTH_GOOGLE_ENABLED` | `AUTH_GOOGLE_CLIENT_ID` | `AUTH_GOOGLE_CLIENT_SECRET` |
-
-*(GitHub, Facebook, and Apple support planned for next major release)*
-
----
-
-## 🛡 Audit Logging
-In v3.3.0, audit logging is **asynchronous** and uses background scopes. This ensures the main request thread is never blocked by database writes, providing sub-millisecond logging latency.
-
----
-
-## 📝 License
-MIT License. Created and maintained by [Mahmud Ahmadov](https://github.com/zhmdff).
+## ⚠️ Audit Notes
+- **Security**: Always set `Auth:Cookie:Secure` to `true` in production.
+- **Performance**: Enable `Auth:Role:EnablePermissionCaching` for systems with high permission granularity.
+- **Database**: Ensure `MigrationsAssembly` is set if running migrations from a separate CLI project.

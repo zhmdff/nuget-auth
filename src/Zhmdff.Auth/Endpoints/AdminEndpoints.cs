@@ -36,11 +36,11 @@ public static class AdminEndpoints
         group.MapGet("/users", async Task<IResult> (
             IAdminService adminService,
             HttpContext context,
-            int page,
-            int pageSize,
+            int? page,
+            int? pageSize,
             string? search) =>
         {
-            var result = await adminService.GetUsersAsync(context.User, page, pageSize, search);
+            var result = await adminService.GetUsersAsync(context.User, page ?? 1, pageSize ?? 10, search);
             return ToHttpResultT(result);
         });
 
@@ -164,13 +164,29 @@ public static class AdminEndpoints
             HttpContext context,
             Guid? userId,
             string? actionType,
+            string? entityName,
+            string? entityId,
+            string? ipAddress,
+            string? identifier,
             bool? isSuccess,
             DateTime? from,
             DateTime? to,
-            int page,
-            int pageSize) =>
+            int? page,
+            int? pageSize) =>
         {
-            var query = new AuditLogQuery(userId, actionType, isSuccess, from, to, page, pageSize);
+            var query = new AuditLogQuery(
+                UserId: userId,
+                ActionType: actionType,
+                EntityName: entityName,
+                EntityId: entityId,
+                IPAddress: ipAddress,
+                Identifier: identifier,
+                IsSuccess: isSuccess,
+                From: from,
+                To: to,
+                Page: page ?? 1,
+                PageSize: pageSize ?? 10);
+
             var result = await adminService.GetAuditLogsAsync(context.User, query);
             return ToHttpResultT(result);
         });

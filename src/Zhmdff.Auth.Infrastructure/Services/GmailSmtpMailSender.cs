@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 
 namespace Zhmdff.Auth;
 
 public class GmailSmtpMailSender : SmtpMailSender
 {
-    public GmailSmtpMailSender(IOptions<AuthPackageOptions> options) : base(options)
+    public GmailSmtpMailSender(IOptions<AuthPackageOptions> options, ILogger<GmailSmtpMailSender> logger) 
+        : base(options, logger)
     {
         // Pre-configure Gmail settings if not already set
         if (string.IsNullOrEmpty(options.Value.PasswordReset.Smtp.Host))

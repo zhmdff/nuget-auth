@@ -11,10 +11,12 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata);
     Task<AuthResult> RefreshTokenAsync(string refreshToken, RequestMetadata metadata);
     Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata);
-    Task LogoutAsync(string refreshToken);
+    /// <summary>Revokes the session and returns the userId of the session owner, or null if the token was not found.</summary>
+    Task<Guid?> LogoutAsync(string refreshToken);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
     Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata);
     Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
+    Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata);
     Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
     Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);

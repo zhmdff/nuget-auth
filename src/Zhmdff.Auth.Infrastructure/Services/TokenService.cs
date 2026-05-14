@@ -148,15 +148,18 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         }, ex => "Refresh failed: " + ex.Message);
     }
 
-    public async Task LogoutAsync(string refreshTokenValue)
+    public async Task<Guid?> LogoutAsync(string refreshTokenValue)
     {
         var hash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
         var token = await _tokenRepository.GetByHashAsync(hash);
         if (token != null)
         {
+            var userId = token.UserId;
             await _tokenRepository.RevokeFamilyAsync(token.TokenFamily!);
             await _unitOfWork.SaveChangesAsync();
+            return userId;
         }
+        return null;
     }
 
     public async Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)

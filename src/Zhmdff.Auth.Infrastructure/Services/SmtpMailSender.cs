@@ -1,24 +1,29 @@
 using Microsoft.Extensions.Options;
 using MailKit.Net.Smtp;
 using MimeKit;
+using Microsoft.Extensions.Logging;
+using MailKit.Security;
 
 namespace Zhmdff.Auth;
 
 public class SmtpMailSender : IMailSender
 {
     private readonly AuthPackageOptions _options;
+    private readonly ILogger<SmtpMailSender> _logger;
 
-    public SmtpMailSender(IOptions<AuthPackageOptions> options)
+    public SmtpMailSender(IOptions<AuthPackageOptions> options, ILogger<SmtpMailSender> logger)
     {
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task SendAsync(string to, string subject, string htmlBody)
     {
         var message = new MimeMessage();
         var from = _options.PasswordReset.FromAddress ?? $"noreply@{_options.PasswordReset.Smtp.Host}";
-        
-        message.From.Add(new MailboxAddress(from, from));
+        var fromName = _options.ProjectId ?? "Zhmdff Auth";
+
+        message.From.Add(new MailboxAddress(fromName, from));
         message.To.Add(new MailboxAddress(to, to));
         message.Subject = subject;
 
@@ -28,21 +33,28 @@ public class SmtpMailSender : IMailSender
         };
 
         using var client = new SmtpClient();
-        
-        // For development/test purposes, we might want to skip certificate validation
-        // client.ServerCertificateValidationCallback = (s, c, h, e) => true;
 
-        await client.ConnectAsync(
-            _options.PasswordReset.Smtp.Host, 
-            _options.PasswordReset.Smtp.Port, 
-            _options.PasswordReset.Smtp.UseSsl);
-
-        if (!string.IsNullOrEmpty(_options.PasswordReset.Smtp.Username))
+        try
         {
-            await client.AuthenticateAsync(_options.PasswordReset.Smtp.Username, _options.PasswordReset.Smtp.Password);
-        }
+            // Use Auto to let MailKit decide between StartTls (587) or Ssl (465)
+            await client.ConnectAsync(
+                _options.PasswordReset.Smtp.Host,
+                _options.PasswordReset.Smtp.Port,
+                SecureSocketOptions.Auto);
 
-        await client.SendAsync(message);
-        await client.DisconnectAsync(true);
+            if (!string.IsNullOrEmpty(_options.PasswordReset.Smtp.Username))
+            {
+                await client.AuthenticateAsync(_options.PasswordReset.Smtp.Username, _options.PasswordReset.Smtp.Password);
+            }
+
+            await client.SendAsync(message);
+            await client.DisconnectAsync(true);
+            _logger.LogInformation("[SmtpMailSender] Email successfully sent to {To}", to);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[SmtpMailSender] Failed to send email to {To}. Error: {Message}", to, ex.Message);
+            throw;
+        }
     }
 }

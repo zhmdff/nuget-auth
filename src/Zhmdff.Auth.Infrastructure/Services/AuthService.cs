@@ -34,11 +34,14 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     public Task<AuthResult> RefreshTokenAsync(string refreshToken, RequestMetadata metadata)
         => _tokenService.RefreshTokenAsync(refreshToken, metadata);
 
-    public Task LogoutAsync(string refreshToken)
+    public Task<Guid?> LogoutAsync(string refreshToken)
         => _tokenService.LogoutAsync(refreshToken);
 
     public Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata)
         => _resetService.ForgotPasswordAsync(request, metadata);
+
+    public Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata)
+        => _resetService.VerifyResetCodeAsync(request, metadata);
 
     public Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata)
         => _resetService.ResetPasswordAsync(request, metadata);

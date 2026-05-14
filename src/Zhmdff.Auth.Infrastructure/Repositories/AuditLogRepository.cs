@@ -9,6 +9,11 @@ public class AuditLogRepository<TUser> : BaseRepository<AuditLog, TUser>, IAudit
     {
     }
 
+    public async Task SaveChangesAsync()
+    {
+        await _context.SaveChangesAsync();
+    }
+
     public async Task<IEnumerable<AuditLog>> GetByUserIdAsync(Guid userId)
     {
         return await _context.AuditLogs
@@ -32,6 +37,18 @@ public class AuditLogRepository<TUser> : BaseRepository<AuditLog, TUser>, IAudit
 
         if (!string.IsNullOrWhiteSpace(query.ActionType))
             q = q.Where(l => l.ActionType == query.ActionType);
+
+        if (!string.IsNullOrWhiteSpace(query.EntityName))
+            q = q.Where(l => l.EntityName == query.EntityName);
+
+        if (!string.IsNullOrWhiteSpace(query.EntityId))
+            q = q.Where(l => l.EntityId == query.EntityId);
+
+        if (!string.IsNullOrWhiteSpace(query.IPAddress))
+            q = q.Where(l => l.IPAddress == query.IPAddress);
+
+        if (!string.IsNullOrWhiteSpace(query.Identifier))
+            q = q.Where(l => l.Identifier != null && l.Identifier.Contains(query.Identifier));
 
         if (query.IsSuccess.HasValue)
             q = q.Where(l => l.IsSuccess == query.IsSuccess.Value);

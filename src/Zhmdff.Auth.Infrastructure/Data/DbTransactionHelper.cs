@@ -38,9 +38,9 @@ public static class DbTransactionHelper
 
             var errorMessage = errorFormatter != null
                 ? errorFormatter(ex)
-                : "Database operation failed: " + ex.Message;
+                : "An internal error occurred during the database operation.";
 
-            logger?.LogError(ex, "{ErrorMessage}", errorMessage);
+            logger?.LogError(ex, "Database operation failed: {RealError}", ex.Message);
 
             var failure = new T();
             failure.Success = false;

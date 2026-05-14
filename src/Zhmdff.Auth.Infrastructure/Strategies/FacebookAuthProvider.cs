@@ -19,7 +19,7 @@ public class FacebookAuthProvider : IOAuthProvider
 
     public string GetAuthorizationUrl(string state)
     {
-        var scope = "email,public_profile";
+        var scope = "email public_profile";
         var redirectUri = _options.OAuth.Facebook.RedirectUri;
         if (string.IsNullOrEmpty(redirectUri))
         {

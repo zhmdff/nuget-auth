@@ -15,7 +15,8 @@ public interface ITokenService<TUser> where TUser : BaseAuthUser, new()
 {
     Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType);
     Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata);
-    Task LogoutAsync(string refreshTokenValue);
+    /// <summary>Revokes the session and returns the userId of the session owner, or null if the token was not found.</summary>
+    Task<Guid?> LogoutAsync(string refreshTokenValue);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
 }
 
@@ -28,5 +29,6 @@ public interface IMfaService<TUser> where TUser : BaseAuthUser, new()
 public interface IResetService<TUser> where TUser : BaseAuthUser, new()
 {
     Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
+    Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata);
     Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
 }

@@ -8,6 +8,7 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
     private readonly IUserRepository<TUser> _userRepository;
     private readonly ITokenService<TUser> _tokenService;
     private readonly IUnitOfWork<TUser> _unitOfWork;
+    private readonly IAuditLogger _auditLogger;
     private readonly JwtOptions _jwtOptions;
     private readonly AuthPackageOptions _options;
 
@@ -17,6 +18,7 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
     {
         _userRepository = deps.UserRepository;
         _unitOfWork = deps.UnitOfWork;
+        _auditLogger = deps.AuditLogger;
         _options = deps.Options.Value;
 
         _tokenService = tokenService;
@@ -57,6 +59,17 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
                 user.TwoFactorEnabled = true;
                 await _userRepository.UpdateAsync(user);
                 await _unitOfWork.SaveChangesAsync();
+
+                await _auditLogger.LogAsync(
+                    "TwoFactorEnabled", 
+                    true, 
+                    "User", 
+                    user.Id.ToString(), 
+                    "User verified 2FA code for the first time", 
+                    user.Id, 
+                    metadata.IpAddress, 
+                    metadata.UserAgent,
+                    user.Email ?? user.UserName);
             }
 
             return await _tokenService.ProcessLoginAsync(user, metadata, "TwoFactorLogin");

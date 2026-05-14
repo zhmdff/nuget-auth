@@ -56,7 +56,11 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
 
     public virtual async Task<PagedResult<TUser>> GetAllAsync(int page = 1, int pageSize = 20, string? search = null)
     {
-        var query = _context.Users.AsNoTracking().Where(u => !u.IsDeleted);
+        var query = _context.Users
+            .Include(u => u.UserRoles)
+            .ThenInclude(ur => ur.Role)
+            .AsNoTracking()
+            .Where(u => !u.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

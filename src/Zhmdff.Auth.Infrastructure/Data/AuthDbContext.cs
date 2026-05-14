@@ -21,6 +21,7 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
     public virtual DbSet<RolePermission> RolePermissions { get; set; } = null!;
     public virtual DbSet<UserRole> UserRoles { get; set; } = null!;
     public virtual DbSet<PasswordResetOtp> PasswordResetOtps { get; set; } = null!;
+    public virtual DbSet<PasswordHistory> PasswordHistories { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -131,6 +132,14 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
             entity.HasIndex(o => o.UserId);
             entity.HasIndex(o => o.ExpiresAt);
             entity.HasIndex(o => new { o.UserId, o.IsUsed, o.ExpiresAt });
+        });
+
+        // PasswordHistory
+        modelBuilder.Entity<PasswordHistory>(entity =>
+        {
+            entity.HasKey(h => h.Id);
+            entity.HasIndex(h => h.UserId);
+            entity.HasIndex(h => h.CreatedAt);
         });
     }
 }
