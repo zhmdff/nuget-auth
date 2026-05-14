@@ -57,7 +57,7 @@ jobs:
         run: dotnet restore
 
       - name: Pack NuGet
-        run: dotnet pack src/AuthPackage.Web/AuthPackage.Web.csproj --configuration Release --output ./nupkgs
+        run: dotnet pack src/Zhmdff.Auth/Zhmdff.Auth.csproj --configuration Release --output ./nupkgs
 
       - name: Upload NuGet package
         uses: actions/upload-artifact@v4
