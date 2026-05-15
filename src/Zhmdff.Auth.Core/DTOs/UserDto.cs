@@ -22,8 +22,7 @@ public class UserDto
     public bool PhoneNumberConfirmed { get; set; }
     public bool TwoFactorEnabled { get; set; }
     public DateTime? LockoutEnd { get; set; }
-    public string? SocialProvider { get; set; }
-    public string? SocialProviderId { get; set; }
+    public List<SocialAccountDto> SocialAccounts { get; set; } = new();
     public List<string>? Roles { get; set; }
 
     /// <summary>
@@ -49,9 +48,22 @@ public class UserDto
             PhoneNumberConfirmed = user.PhoneNumberConfirmed,
             TwoFactorEnabled = user.TwoFactorEnabled,
             LockoutEnd = user.LockoutEnd,
-            SocialProvider = user.SocialProvider,
-            SocialProviderId = user.SocialProviderId,
+            SocialAccounts = user.SocialAccounts.Select(sa => new SocialAccountDto
+            {
+                Provider = sa.Provider,
+                ProviderUserId = sa.ProviderUserId,
+                Email = sa.Email,
+                LinkedAt = sa.LinkedAt
+            }).ToList(),
             Roles = roles?.ToList()
         };
     }
+}
+
+public class SocialAccountDto
+{
+    public string Provider { get; set; } = string.Empty;
+    public string ProviderUserId { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public DateTime LinkedAt { get; set; }
 }

@@ -98,9 +98,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         {
             var wasLockedBefore = user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow;
             _lockoutPolicy.RecordFailedAttempt(user);
-            await _userRepository.UpdateAsync(user);
-            await _unitOfWork.SaveChangesAsync();
-
+            
             if (!wasLockedBefore && _lockoutPolicy.IsLockedOut(user))
             {
                 await _eventHandler.OnAccountLockedAsync(user);
@@ -113,9 +111,12 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
                     user.Id, 
                     metadata.IpAddress, 
                     metadata.UserAgent,
-                    request.Identifier);
+                    request.Identifier,
+                    null,
+                    false); // Batch save with the final SaveChangesAsync
             }
             
+            await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnLoginFailureAsync(request.Identifier, "Invalid password");
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
@@ -126,17 +127,32 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         return await _tokenService.ProcessLoginAsync(user, metadata, "Login");
     }
 
-    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
+    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
     {
+        // If already logged in, link instead of login
+        if (caller?.Identity?.IsAuthenticated == true)
+        {
+            var userIdStr = caller.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (Guid.TryParse(userIdStr, out var callerId))
+            {
+                return await LinkSocialAccountAsync(callerId, provider, providerUserId, email, metadata);
+            }
+        }
+
         var user = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
 
         if (user == null)
         {
-            user = await LinkSocialToExistingUserAsync(provider, providerUserId, email, metadata);
-        }
+            // Industry standard: If user with this email exists but social isn't linked, require confirmation
+            if (!string.IsNullOrEmpty(email))
+            {
+                var existingUser = await _userRepository.GetByIdentifierAsync(email);
+                if (existingUser != null)
+                {
+                    return new AuthResult { Success = false, LinkRequired = true, Email = email };
+                }
+            }
 
-        if (user == null)
-        {
             var registrationResult = await ProvisionSocialUserAsync(provider, providerUserId, email, fullName, metadata);
             if (!registrationResult.Success) return new AuthResult { Success = false, ErrorMessage = registrationResult.ErrorMessage };
 
@@ -152,6 +168,89 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         return await _tokenService.ProcessLoginAsync(user, metadata, "SocialLogin");
     }
 
+    public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+
+        if (user.SocialAccounts.Any(sa => sa.Provider == provider && sa.ProviderUserId == providerUserId))
+            return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
+
+        // Check if this social account is already linked to ANOTHER user
+        var existingOther = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
+        if (existingOther != null)
+            return new AuthResult { Success = false, ErrorMessage = "This social account is already linked to another user." };
+
+        user.SocialAccounts.Add(new UserSocialAccount
+        {
+            Provider = provider,
+            ProviderUserId = providerUserId,
+            Email = email,
+            LinkedAt = DateTime.UtcNow
+        });
+
+        await _auditLogger.LogAsync("SocialAccountLinked", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = provider }, false);
+        await _unitOfWork.SaveChangesAsync();
+
+        return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
+    }
+
+    public async Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdentifierAsync(request.Email);
+        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+
+        // Security check: verify password before linking to prevent takeover
+        if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
+            return new AuthResult { Success = false, ErrorMessage = "Invalid password. Link confirmation failed." };
+
+        // Check if this social account is already linked to ANOTHER user
+        var existingOther = await _userRepository.GetBySocialProviderAsync(request.Provider, request.ProviderUserId);
+        if (existingOther != null)
+            return new AuthResult { Success = false, ErrorMessage = "This social account is already linked to another user." };
+
+        user.SocialAccounts.Add(new UserSocialAccount
+        {
+            Provider = request.Provider,
+            ProviderUserId = request.ProviderUserId,
+            Email = request.Email,
+            LinkedAt = DateTime.UtcNow
+        });
+
+        // Audit log staged before save (AuditLogger internally calls SaveChangesAsync which will save both)
+        await _auditLogger.LogAsync("SocialAccountLinkedAfterConfirmation", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = request.Provider }, false);
+
+        // Final save just in case AuditLogger didn't save or failed to commit the full state
+        await _unitOfWork.SaveChangesAsync();
+
+        var loginResult = await _tokenService.ProcessLoginAsync(user, metadata, "SocialLoginConfirmed");
+        // Ensure user is attached for the logging decorator
+        loginResult.User = UserDto.FromUser(user);
+        return loginResult;
+    }
+
+    public async Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+
+        var account = user.SocialAccounts.FirstOrDefault(a => a.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase));
+        if (account == null) return new AuthResult { Success = false, ErrorMessage = $"No {provider} account linked." };
+
+        // Security check: don't allow unlinking if it's the only login method
+        bool hasPassword = !string.IsNullOrEmpty(user.PasswordHash) && user.PasswordHash != "!SOCIAL_LOGIN_NO_PASSWORD";
+        if (!hasPassword && user.SocialAccounts.Count <= 1)
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Cannot unlink the only login method. Set a password first." };
+        }
+
+        user.SocialAccounts.Remove(account);
+        await _auditLogger.LogAsync("SocialAccountUnlinked", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = provider }, false);
+        await _unitOfWork.SaveChangesAsync();
+
+        return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
+    }
+
     public async Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
@@ -165,7 +264,6 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             user.NormalizedPhoneNumber = IdentifierHelper.NormalizePhone(request.PhoneNumber);
         }
 
-        await _userRepository.UpdateAsync(user);
         await _unitOfWork.SaveChangesAsync();
         return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
     }
@@ -175,12 +273,9 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         var user = await _userRepository.GetByIdAsync(userId);
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
-        if (!string.IsNullOrEmpty(user.SocialProvider))
-        {
-            return new AuthResult { Success = false, ErrorMessage = $"This account is linked with {user.SocialProvider}. Please manage your credentials through {user.SocialProvider}." };
-        }
-
-        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash)) return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
+        // Users can change password even if linked with social
+        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash) && user.PasswordHash != "!SOCIAL_LOGIN_NO_PASSWORD") 
+            return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
 
         if (currentPassword == newPassword) return new AuthResult { Success = false, ErrorMessage = "New password cannot be the same as current password" };
 
@@ -192,7 +287,6 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         if (!historyCheck.Success) return historyCheck;
 
         user.PasswordHash = _passwordHasher.HashPassword(newPassword);
-        await _userRepository.UpdateAsync(user);
 
         // Record to history
         await AddToPasswordHistoryAsync(userId, user.PasswordHash);
@@ -209,10 +303,15 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
 
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return null;
 
-        user.SocialProvider = provider;
-        user.SocialProviderId = providerUserId;
-        await _userRepository.UpdateAsync(user);
-        await _unitOfWork.SaveChangesAsync();
+        if (user.SocialAccounts.Any(sa => sa.Provider == provider && sa.ProviderUserId == providerUserId)) return user;
+
+        user.SocialAccounts.Add(new UserSocialAccount
+        {
+            Provider = provider,
+            ProviderUserId = providerUserId,
+            Email = email,
+            LinkedAt = DateTime.UtcNow
+        });
 
         await _auditLogger.LogAsync(
             "SocialAccountLinked", 
@@ -224,8 +323,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             metadata.IpAddress, 
             metadata.UserAgent,
             email,
-            new Dictionary<string, string?> { ["Provider"] = provider });
+            new Dictionary<string, string?> { ["Provider"] = provider },
+            false);
 
+        await _unitOfWork.SaveChangesAsync();
         return user;
     }
 
@@ -239,16 +340,21 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             Email = email,
             NormalizedEmail = email.Trim().ToUpperInvariant(),
             FullName = fullName,
-            SocialProvider = provider,
-            SocialProviderId = providerUserId,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             EmailConfirmed = true,
             PasswordHash = "!SOCIAL_LOGIN_NO_PASSWORD"
         };
 
+        user.SocialAccounts.Add(new UserSocialAccount
+        {
+            Provider = provider,
+            ProviderUserId = providerUserId,
+            Email = email,
+            LinkedAt = DateTime.UtcNow
+        });
+
         await _userRepository.CreateAsync(user);
-        await _unitOfWork.SaveChangesAsync();
         await _eventHandler.OnUserCreatedAsync(user);
 
         await _auditLogger.LogAsync(
@@ -261,8 +367,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             metadata.IpAddress, 
             metadata.UserAgent,
             email,
-            new Dictionary<string, string?> { ["Provider"] = provider });
+            new Dictionary<string, string?> { ["Provider"] = provider },
+            false);
 
+        await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
     }
-}
+    }

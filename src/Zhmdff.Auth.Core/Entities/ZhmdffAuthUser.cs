@@ -60,11 +60,8 @@ public abstract class BaseAuthUser
     [System.Text.Json.Serialization.JsonIgnore]
     public string? TwoFactorSecret { get; set; }
 
-    [MaxLength(50)]
-    public string? SocialProvider { get; set; }
-
-    [MaxLength(256)]
-    public string? SocialProviderId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public virtual ICollection<UserSocialAccount> SocialAccounts { get; set; } = new List<UserSocialAccount>();
 
     [System.Text.Json.Serialization.JsonIgnore]
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();

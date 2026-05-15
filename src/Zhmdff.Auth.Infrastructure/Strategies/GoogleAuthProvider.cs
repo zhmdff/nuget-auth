@@ -35,7 +35,7 @@ public class GoogleAuthProvider : IOAuthProvider
             redirectUri = $"{backendUrl}/auth/google/callback";
         }
 
-        return $"https://accounts.google.com/o/oauth2/v2/auth?client_id={_options.OAuth.Google.ClientId}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}&state={state}";
+        return $"https://accounts.google.com/o/oauth2/v2/auth?client_id={_options.OAuth.Google.ClientId}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope={Uri.EscapeDataString(scope)}&state={Uri.EscapeDataString(state)}";
     }
 
     public async Task<SocialUserInfo> ExchangeCodeAsync(string code)

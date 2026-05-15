@@ -28,8 +28,17 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     public Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
         => _accountService.LoginAsync(request, metadata);
 
-    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
-        => _accountService.SocialLoginAsync(provider, providerUserId, email, fullName, metadata);
+    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+        => _accountService.SocialLoginAsync(provider, providerUserId, email, fullName, metadata, caller);
+
+    public Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
+        => _accountService.LinkSocialAccountAsync(userId, provider, providerUserId, email, metadata);
+
+    public Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
+        => _accountService.ConfirmSocialLinkAsync(request, metadata);
+
+    public Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata)
+        => _accountService.UnlinkSocialAccountAsync(userId, provider, metadata);
 
     public Task<AuthResult> RefreshTokenAsync(string refreshToken, RequestMetadata metadata)
         => _tokenService.RefreshTokenAsync(refreshToken, metadata);

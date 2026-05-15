@@ -88,7 +88,17 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
 
     public virtual async Task<TUser?> GetBySocialProviderAsync(string provider, string providerUserId)
     {
-        return await _context.Users
-            .FirstOrDefaultAsync(u => u.SocialProvider == provider && u.SocialProviderId == providerUserId);
+        return await _context.UserSocialAccounts
+            .Where(sa => sa.Provider == provider && sa.ProviderUserId == providerUserId)
+            .Select(sa => sa.User)
+            .Cast<TUser>()
+            .FirstOrDefaultAsync();
+    }
+
+    public virtual async Task LoadSocialAccountsAsync(TUser user)
+    {
+        await _context.Entry(user)
+            .Collection(u => u.SocialAccounts)
+            .LoadAsync();
     }
 }

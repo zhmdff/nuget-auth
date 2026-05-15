@@ -1,5 +1,10 @@
 # 📖 Zhmdff.Auth — Detailed Usage Guide
 
+> [!WARNING]
+> **Known Issues:**
+> - **OAuth Linking**: Issues reported with state management and concurrency during account linking.
+> - **Brevo Mail Sender**: Integration is currently not working properly.
+
 This guide provides step-by-step instructions and code examples for implementing the `Zhmdff.Auth` package in real-world applications, based on the patterns used in the `auth-test` reference project.
 
 ---

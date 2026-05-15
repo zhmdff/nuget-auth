@@ -96,6 +96,28 @@ public record MfaVerifyRequest(
     [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
     string Code);
 
+public record LinkSocialRequest(
+    [property: Required(ErrorMessage = "Provider is required.")]
+    string Provider,
+    [property: Required(ErrorMessage = "ProviderUserId is required.")]
+    string ProviderUserId,
+    [property: MaxLength(256)]
+    string? Email = null);
+
+public record UnlinkSocialRequest(
+    [property: Required(ErrorMessage = "Provider is required.")]
+    string Provider);
+
+public record ConfirmLinkRequest(
+    [property: Required(ErrorMessage = "Email is required.")]
+    string Email,
+    [property: Required(ErrorMessage = "Password is required.")]
+    string Password,
+    [property: Required(ErrorMessage = "Provider is required.")]
+    string Provider,
+    [property: Required(ErrorMessage = "ProviderUserId is required.")]
+    string ProviderUserId);
+
 // --- Admin Requests ---
 
 public record SetUserStatusRequest(bool IsActive);

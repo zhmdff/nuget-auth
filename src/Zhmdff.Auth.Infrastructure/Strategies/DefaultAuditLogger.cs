@@ -25,8 +25,9 @@ public class DefaultAuditLogger : IAuditLogger
         string? ipAddress = null,
         string? userAgent = null,
         string? identifier = null,
-        Dictionary<string, string?>? details = null)
-    {
+        Dictionary<string, string?>? details = null,
+        bool saveChanges = true)
+        {
         if (!_options.EnableAuditLogging) return;
 
         string? additionalData = null;
@@ -51,6 +52,9 @@ public class DefaultAuditLogger : IAuditLogger
         };
 
         await _repository.CreateAsync(log);
-        await _repository.SaveChangesAsync();
-    }
-}
+        if (saveChanges)
+        {
+            await _repository.SaveChangesAsync();
+        }
+        }
+        }

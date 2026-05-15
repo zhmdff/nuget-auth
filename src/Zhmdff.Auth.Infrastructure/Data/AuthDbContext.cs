@@ -1,4 +1,3 @@
-
 using Microsoft.EntityFrameworkCore;
 
 namespace Zhmdff.Auth;
@@ -14,6 +13,7 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
     }
 
     public virtual DbSet<TUser> Users { get; set; } = null!;
+    public virtual DbSet<UserSocialAccount> UserSocialAccounts { get; set; } = null!;
     public virtual DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
     public virtual DbSet<AuditLog> AuditLogs { get; set; } = null!;
     public virtual DbSet<Role> Roles { get; set; } = null!;
@@ -30,7 +30,7 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
         // User indexes — provider-aware filtered indexes
         var isNpgsql = Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true;
 
-        modelBuilder.Entity<TUser>(entity =>
+        modelBuilder.Entity<BaseAuthUser>(entity =>
         {
             entity.HasKey(u => u.Id);
 
@@ -47,14 +47,10 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
                 phoneIdx.HasFilter("[NormalizedPhoneNumber] IS NOT NULL");
             }
 
-            var socialIdx = entity.HasIndex(u => new { u.SocialProvider, u.SocialProviderId }).IsUnique();
-            if (!isNpgsql)
-            {
-                socialIdx.HasFilter("[SocialProvider] IS NOT NULL AND [SocialProviderId] IS NOT NULL");
-            }
-
-            entity.HasIndex(u => u.IsDeleted);
-            entity.HasIndex(u => u.IsActive);
+            entity.HasMany(u => u.SocialAccounts)
+                  .WithOne(sa => sa.User)
+                  .HasForeignKey(sa => sa.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasMany(u => u.RefreshTokens)
                   .WithOne()
@@ -65,6 +61,16 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
                   .WithOne()
                   .HasForeignKey(ur => ur.UserId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TUser>();
+
+        // UserSocialAccount
+        modelBuilder.Entity<UserSocialAccount>(entity =>
+        {
+            entity.HasKey(sa => sa.Id);
+            entity.HasIndex(sa => sa.UserId);
+            entity.HasIndex(sa => new { sa.Provider, sa.ProviderUserId }).IsUnique();
         });
 
         // RefreshToken

@@ -21,6 +21,7 @@ public class UnitOfWork<TUser, TContext> : IUnitOfWork<TUser>
         await _context.SaveChangesAsync(cancellationToken);
     }
 
+
     public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, Func<Exception, string>? errorFormatter = null) where T : Result, new()
     {
         return await DbTransactionHelper.ExecuteInTransactionAsync(_context, action, errorFormatter, _logger);

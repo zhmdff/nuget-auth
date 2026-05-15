@@ -6,7 +6,10 @@ public interface IAccountService<TUser> where TUser : BaseAuthUser, new()
 {
     Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null);
     Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata);
-    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata);
+    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null);
+    Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata);
+    Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata);
+    Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata);
     Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata);
     Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata);
 }

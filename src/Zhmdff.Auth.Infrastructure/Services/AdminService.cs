@@ -91,7 +91,6 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         if (user == null) return Result.Failure("UserNotfound");
 
         user.IsActive = isActive;
-        await _userRepository.UpdateAsync(user);
 
         var action = isActive ? "UserActivated" : "UserDeactivated";
         
@@ -104,7 +103,9 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             performedByUserId, 
             null, 
             null,
-            user.Email ?? user.UserName);
+            user.Email ?? user.UserName,
+            null,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
@@ -120,7 +121,6 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
 
         user.IsDeleted = true;
         user.IsActive = false;
-        await _userRepository.UpdateAsync(user);
 
         await _auditLogger.LogAsync(
             "UserSoftDeleted", 
@@ -131,7 +131,9 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             performedByUserId, 
             null, 
             null,
-            user.Email ?? user.UserName);
+            user.Email ?? user.UserName,
+            null,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
@@ -177,7 +179,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             null, 
             null,
             user.Email ?? user.UserName,
-            details);
+            details,
+            false);
 
         await _eventHandler.OnRoleAssignedAsync(user, role.Name);
         await _unitOfWork.SaveChangesAsync();
@@ -210,7 +213,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             null, 
             null,
             user?.Email ?? user?.UserName,
-            details);
+            details,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
@@ -259,7 +263,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             null, 
             null,
             null,
-            details);
+            details,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result<Role>.Succeeded(role);
@@ -288,7 +293,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             null, 
             null,
             null,
-            details);
+            details,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
@@ -317,7 +323,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             null, 
             null,
             null,
-            details);
+            details,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result.Succeeded();
@@ -376,7 +383,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             null, 
             null,
             null,
-            details);
+            details,
+            false);
 
         await _unitOfWork.SaveChangesAsync();
         return Result<Permission>.Succeeded(permission);

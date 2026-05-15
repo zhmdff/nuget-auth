@@ -60,10 +60,24 @@ public class AccountServiceLoggingDecorator<TUser> : IAccountService<TUser> wher
         return result;
     }
 
-    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
+    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
     {
-        var result = await _inner.SocialLoginAsync(provider, providerUserId, email, fullName, metadata);
-        
+        var result = await _inner.SocialLoginAsync(provider, providerUserId, email, fullName, metadata, caller);
+
+        var details = new Dictionary<string, string?>
+        {
+            ["Provider"] = provider,
+            ["ProviderUserId"] = providerUserId
+        };
+
+        await _auditLogger.LogAsync("SocialLogin", result.Success, "User", result.User?.Id.ToString(), result.ErrorMessage, result.User?.Id, metadata.IpAddress, metadata.UserAgent, email, details);
+        return result;
+    }
+
+    public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
+    {
+        var result = await _inner.LinkSocialAccountAsync(userId, provider, providerUserId, email, metadata);
+
         var details = new Dictionary<string, string?>
         {
             ["Provider"] = provider,
@@ -71,15 +85,64 @@ public class AccountServiceLoggingDecorator<TUser> : IAccountService<TUser> wher
         };
 
         await _auditLogger.LogAsync(
-            "SocialLogin", 
-            result.Success, 
-            "User", 
-            result.User?.Id.ToString(), 
-            result.ErrorMessage, 
-            result.User?.Id, 
-            metadata.IpAddress, 
+            "SocialAccountLinked",
+            result.Success,
+            "User",
+            userId.ToString(),
+            result.ErrorMessage,
+            userId,
+            metadata.IpAddress,
             metadata.UserAgent,
             email,
+            details);
+
+        return result;
+    }
+
+    public async Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
+    {
+        var result = await _inner.ConfirmSocialLinkAsync(request, metadata);
+
+        var details = new Dictionary<string, string?>
+        {
+            ["Provider"] = request.Provider,
+            ["ProviderUserId"] = request.ProviderUserId
+        };
+
+        await _auditLogger.LogAsync(
+            "SocialAccountLinkedAfterConfirmation",
+            result.Success,
+            "User",
+            result.User?.Id.ToString(),
+            result.ErrorMessage,
+            result.User?.Id,
+            metadata.IpAddress,
+            metadata.UserAgent,
+            request.Email,
+            details);
+
+        return result;
+    }
+
+    public async Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata)
+    {
+        var result = await _inner.UnlinkSocialAccountAsync(userId, provider, metadata);
+
+        var details = new Dictionary<string, string?>
+        {
+            ["Provider"] = provider
+        };
+
+        await _auditLogger.LogAsync(
+            "SocialAccountUnlinked",
+            result.Success,
+            "User",
+            userId.ToString(),
+            result.ErrorMessage,
+            userId,
+            metadata.IpAddress,
+            metadata.UserAgent,
+            null,
             details);
 
         return result;

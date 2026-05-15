@@ -24,8 +24,17 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
     public Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
         => _inner.LoginAsync(request, metadata);
 
-    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
-        => _inner.SocialLoginAsync(provider, providerUserId, email, fullName, metadata);
+    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+        => _inner.SocialLoginAsync(provider, providerUserId, email, fullName, metadata, caller);
+
+    public Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
+        => _inner.LinkSocialAccountAsync(userId, provider, providerUserId, email, metadata);
+
+    public Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
+        => _inner.ConfirmSocialLinkAsync(request, metadata);
+
+    public Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata)
+        => _inner.UnlinkSocialAccountAsync(userId, provider, metadata);
 
     public Task<AuthResult> RefreshTokenAsync(string refreshToken, RequestMetadata metadata)
         => _inner.RefreshTokenAsync(refreshToken, metadata);

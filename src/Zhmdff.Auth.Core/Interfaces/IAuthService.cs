@@ -14,7 +14,10 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     /// <summary>Revokes the session and returns the userId of the session owner, or null if the token was not found.</summary>
     Task<Guid?> LogoutAsync(string refreshToken);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
-    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata);
+    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null);
+    Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata);
+    Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata);
+    Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata);
     Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
     Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata);
     Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
@@ -34,6 +37,8 @@ public record RequestMetadata(string? IpAddress, string? UserAgent);
 public class AuthResult : Result
 {
     public bool RequiresTwoFactor { get; set; }
+    public bool LinkRequired { get; set; }
+    public string? Email { get; set; }
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
     public UserDto? User { get; set; }

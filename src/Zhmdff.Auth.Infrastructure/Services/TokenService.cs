@@ -69,7 +69,7 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         return await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             await _tokenRepository.CreateAsync(refreshToken);
-            await _userRepository.UpdateAsync(user);
+            // No UpdateAsync needed for tracked user entity (LastLoginAt was set)
             await _eventHandler.OnLoginSuccessAsync(user);
             await _unitOfWork.SaveChangesAsync();
 
@@ -131,7 +131,7 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
 
         return await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            await _tokenRepository.UpdateAsync(token);
+            // token is already tracked, no need for UpdateAsync
             await _tokenRepository.CreateAsync(newRefreshToken);
             await _unitOfWork.SaveChangesAsync();
 

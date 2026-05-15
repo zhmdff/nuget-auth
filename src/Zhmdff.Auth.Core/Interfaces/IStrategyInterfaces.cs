@@ -55,7 +55,8 @@ public interface IAuditLogger
         string? ipAddress = null,
         string? userAgent = null,
         string? identifier = null,
-        Dictionary<string, string?>? details = null);
+        Dictionary<string, string?>? details = null,
+        bool saveChanges = true);
 }
 
 public interface IAuthEventHandler

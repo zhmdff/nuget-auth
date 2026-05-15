@@ -40,6 +40,7 @@ public static class AuthEndpointExtensions
         group.MapPost("/login", HandleLogin<TUser>);
         group.MapPost("/refresh", HandleRefresh<TUser>);
         group.MapPost("/logout", HandleLogout<TUser>);
+        group.MapPost("/confirm-link", HandleConfirmSocialLink<TUser>);
     }
 
     private static void MapPasswordManagementEndpoints<TUser>(IEndpointRouteBuilder group, IEndpointRouteBuilder authGroup, AuthPackageOptions options)
@@ -47,6 +48,8 @@ public static class AuthEndpointExtensions
     {
         authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
         authGroup.MapPut("/profile", HandleUpdateProfile<TUser>);
+        authGroup.MapPost("/link-social", HandleLinkSocial<TUser>);
+        authGroup.MapPost("/unlink-social", HandleUnlinkSocial<TUser>);
 
         if (options.PasswordReset.Enabled)
         {
@@ -92,18 +95,32 @@ public static class AuthEndpointExtensions
                     return Results.Redirect(p.GetAuthorizationUrl(returnUrl ?? ""));
                 });
 
-                group.MapGet($"/{lowerName}/callback", async (string code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+                group.MapGet($"/{lowerName}/callback", async (string? code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
                 {
                     try
                     {
+                        if (string.IsNullOrEmpty(code))
+                        {
+                            return OAuthRedirect(state, "missing_code", opt.Value);
+                        }
+
                         var p = context.RequestServices.GetServices<IOAuthProvider>().First(x => x.ProviderName == providerName);
                         var socialUser = await p.ExchangeCodeAsync(code);
-                        var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context));
+                        var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context), context.User);
 
-                        if (!authResult.Success) return OAuthRedirect(state, "login_failed", opt.Value);
+                        if (!authResult.Success)
+                        {
+                            if (authResult.LinkRequired)
+                            {
+                                return OAuthLinkRequiredRedirect(state, authResult.Email!, socialUser.Provider, socialUser.ProviderUserId, opt.Value);
+                            }
+                            return OAuthRedirect(state, "login_failed", opt.Value);
+                        }
 
                         if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                        {
                             AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+                        }
 
                         return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
                     }
@@ -206,6 +223,38 @@ public static class AuthEndpointExtensions
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 
+    private static async Task<IResult> HandleLinkSocial<TUser>(LinkSocialRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.LinkSocialAccountAsync(guid, request.Provider, request.ProviderUserId, request.Email, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleConfirmSocialLink<TUser>(ConfirmLinkRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.ConfirmSocialLinkAsync(request, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleUnlinkSocial<TUser>(UnlinkSocialRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.UnlinkSocialAccountAsync(guid, request.Provider, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
     private static async Task<IResult> HandleResetPassword<TUser>(ResetPasswordRequest request, IAuthService<TUser> authService, HttpContext context)
         where TUser : BaseAuthUser, new()
     {
@@ -227,6 +276,13 @@ public static class AuthEndpointExtensions
     {
         var url = GetFinalRedirectUrl(returnUrl, opt);
         return Results.Redirect($"{url}{(url.Contains('?') ? "&" : "?")}error={error}");
+    }
+
+    private static IResult OAuthLinkRequiredRedirect(string? returnUrl, string email, string provider, string providerUserId, AuthPackageOptions opt)
+    {
+        var url = GetFinalRedirectUrl(returnUrl, opt);
+        var separator = url.Contains('?') ? "&" : "?";
+        return Results.Redirect($"{url}{separator}error=link_required&email={Uri.EscapeDataString(email)}&provider={Uri.EscapeDataString(provider)}&puid={Uri.EscapeDataString(providerUserId)}");
     }
 
     private static string GetFinalRedirectUrl(string? returnUrl, AuthPackageOptions opt)
