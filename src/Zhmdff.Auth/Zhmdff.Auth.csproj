@@ -41,8 +41,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" />
-    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
+    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj">
+      <PrivateAssets>all</PrivateAssets>
+    </ProjectReference>
+    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj">
+      <PrivateAssets>all</PrivateAssets>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
