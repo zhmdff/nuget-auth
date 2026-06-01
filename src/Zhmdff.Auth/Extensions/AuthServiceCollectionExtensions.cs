@@ -151,6 +151,7 @@ public static class AuthServiceCollectionExtensions
         services.TryAddScoped<IAuthEventHandler, DefaultAuthEventHandler>();
         services.TryAddScoped<IPermissionResolver, DefaultPermissionResolver>();
         services.TryAddScoped<IUserClaimsEnricher, DefaultUserClaimsEnricher>();
+        services.TryAddScoped<IClaimsTransformer, DefaultClaimsTransformer>();
 
         // Core Aggregate Dependency
         services.TryAddScoped<AuthServiceDependencies<TUser>>(sp => new AuthServiceDependencies<TUser>(

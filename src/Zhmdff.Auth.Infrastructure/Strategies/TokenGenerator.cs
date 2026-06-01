@@ -12,15 +12,18 @@ public class TokenGenerator : ITokenGenerator
     private readonly AuthPackageOptions _options;
     private readonly JwtOptions _jwtOptions;
     private readonly RoleOptions _roleOptions;
+    private readonly IClaimsTransformer _transformer;
 
     public TokenGenerator(
         JwtOptions jwtOptions,
         RoleOptions roleOptions,
-        IOptions<AuthPackageOptions> options)
+        IOptions<AuthPackageOptions> options,
+        IClaimsTransformer transformer)
     {
         _jwtOptions = jwtOptions;
         _roleOptions = roleOptions;
         _options = options.Value;
+        _transformer = transformer;
     }
 
     public string GenerateAccessToken(
@@ -52,6 +55,9 @@ public class TokenGenerator : ITokenGenerator
         if (additionalClaims != null)
             claims.AddRange(additionalClaims);
 
+        // Allow consumer to add, remove, or replace claims before signing
+        var finalClaims = _transformer.Transform(user, claims).ToList();
+
         var expiryMinutes = overrideExpiryMinutes ?? _jwtOptions.ExpiryMinutes;
         var secret = _jwtOptions.SecretKey;
 
@@ -67,7 +73,7 @@ public class TokenGenerator : ITokenGenerator
         var token = new JwtSecurityToken(
             issuer: _jwtOptions.Issuer,
             audience: _jwtOptions.Audience,
-            claims: claims,
+            claims: finalClaims,
             expires: DateTime.UtcNow.AddMinutes(expiryMinutes),
             signingCredentials: creds
         );

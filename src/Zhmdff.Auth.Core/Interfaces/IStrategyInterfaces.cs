@@ -190,3 +190,17 @@ public enum RoleAction
     Assign,
     Remove
 }
+
+/// <summary>
+/// Allows consumers to modify the JWT claim set before token signing.
+/// Register a custom implementation via services.AddScoped&lt;IClaimsTransformer, MyTransformer&gt;()
+/// BEFORE calling AddAuthPackage — TryAddScoped will not override it.
+/// </summary>
+public interface IClaimsTransformer
+{
+    /// <summary>
+    /// Called with the assembled base claims (sub, jti, email, name, roles, permissions, extra).
+    /// Return the final claim list to embed in the JWT.
+    /// </summary>
+    IEnumerable<Claim> Transform(BaseAuthUser user, List<Claim> baseClaims);
+}
