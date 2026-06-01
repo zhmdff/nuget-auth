@@ -60,7 +60,7 @@ public class DefaultPermissionResolver : IPermissionResolver
         Array.Resize(ref cfgUsername, MaxLength);
 
         return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userEmail, cfgEmail)
-            || System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userUsername, cfgUsername);
+             | System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userUsername, cfgUsername);
     }
 
     public async Task<bool> IsSuperAdminAsync(BaseAuthUser user)
