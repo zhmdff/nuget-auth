@@ -6,10 +6,11 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 using Microsoft.Extensions.Caching.Memory;
+using System.IO;
 
 namespace Zhmdff.Auth.Tests.Services;
 
-public class AuthServiceResetPasswordTests
+public class AuthServiceResetPasswordTests : IDisposable
 {
     private readonly Mock<IUserRepository<TestUser>> _userRepo = new();
     private readonly Mock<IPasswordResetOtpRepository> _otpRepo = new();
@@ -17,20 +18,32 @@ public class AuthServiceResetPasswordTests
     private readonly Mock<IAuthEventHandler> _events = new();
     private readonly AuthDbContext<TestUser> _context;
     private readonly IOptions<AuthPackageOptions> _options;
+    private readonly string _dbPath;
 
     public AuthServiceResetPasswordTests()
     {
+        // Use SQLite instead of InMemory since ExecuteUpdateAsync is not supported by InMemory provider
+        _dbPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.db");
         var dbOptions = new DbContextOptionsBuilder<AuthDbContext<TestUser>>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
-            .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .UseSqlite($"Data Source={_dbPath}")
             .Options;
         _context = new AuthDbContext<TestUser>(dbOptions);
+        _context.Database.EnsureCreated();
 
         _options = Options.Create(new AuthPackageOptions
         {
             Password = new PasswordOptions { MinLength = 8 },
             PasswordReset = new PasswordResetOptions { Enabled = true, OtpExpiryMinutes = 10 }
         });
+    }
+
+    public void Dispose()
+    {
+        _context.Dispose();
+        if (File.Exists(_dbPath))
+        {
+            try { File.Delete(_dbPath); } catch { }
+        }
     }
 
     private ResetService<TestUser> CreateService()
@@ -74,7 +87,11 @@ public class AuthServiceResetPasswordTests
         _passHash.Setup(h => h.HashPassword("NewStrongPass123!")).Returns("new_hash");
         _passHash.Setup(h => h.VerifyPassword("NewStrongPass123!", It.IsAny<string>())).Returns(false);
 
-        // Add some existing tokens to the in-memory DB to verify revocation
+        // Add user to database first (foreign key requirement)
+        _context.Set<TestUser>().Add(user);
+        await _context.SaveChangesAsync();
+
+        // Add some existing tokens to the database to verify revocation
         _context.Set<RefreshToken>().Add(new RefreshToken { UserId = user.Id, TokenHash = "t1", IsRevoked = false });
         await _context.SaveChangesAsync();
 
@@ -88,7 +105,9 @@ public class AuthServiceResetPasswordTests
         Assert.True(result.Success);
         Assert.Equal("new_hash", user.PasswordHash);
         Assert.True(otp.IsUsed);
-        
+
+        // ExecuteUpdateAsync bypasses change tracking, so refresh context to see updated values
+        _context.ChangeTracker.Clear();
         var revokedToken = await _context.Set<RefreshToken>().FirstAsync();
         Assert.True(revokedToken.IsRevoked);
         Assert.Equal("PASSWORD_RESET", revokedToken.ReplacedByToken);

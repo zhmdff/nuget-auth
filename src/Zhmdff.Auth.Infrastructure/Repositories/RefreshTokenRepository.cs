@@ -23,29 +23,21 @@ public class RefreshTokenRepository<TUser> : BaseRepository<RefreshToken, TUser>
 
     public async Task RevokeFamilyAsync(string tokenFamily)
     {
-        var tokens = await _context.RefreshTokens
+        await _context.RefreshTokens
             .Where(t => t.TokenFamily == tokenFamily && !t.IsRevoked)
-            .ToListAsync();
-
-        foreach (var token in tokens)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = DateTime.UtcNow;
-        }
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.IsRevoked, true)
+                .SetProperty(t => t.RevokedAt, DateTime.UtcNow));
     }
 
     public async Task RevokeAllForUserAsync(Guid userId, string reason)
     {
-        var tokens = await _context.RefreshTokens
+        await _context.RefreshTokens
             .Where(t => t.UserId == userId && !t.IsRevoked)
-            .ToListAsync();
-
-        foreach (var token in tokens)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = DateTime.UtcNow;
-            token.ReplacedByToken = reason;
-        }
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.IsRevoked, true)
+                .SetProperty(t => t.RevokedAt, DateTime.UtcNow)
+                .SetProperty(t => t.ReplacedByToken, reason));
     }
 
     public async Task DeleteExpiredAsync(DateTime before)
