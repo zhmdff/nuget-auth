@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Distributed;
+using System.Text.Json;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -20,13 +21,15 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
     private readonly EmergencyAccessOptions _emergencyAccessOptions;
     private readonly RoleOptions _roleOptions;
     private readonly AuthPackageOptions _options;
-    private readonly IMemoryCache _cache;
+    private readonly IDistributedCache _cache;
+
+    private sealed record PermissionCacheEntry(List<string> Roles, List<string> Permissions);
     private readonly ILogger<TokenService<TUser>> _logger;
 
     public TokenService(
         AuthServiceDependencies<TUser> deps,
         IUserClaimsEnricher claimsEnricher,
-        IMemoryCache cache,
+        IDistributedCache cache,
         ILogger<TokenService<TUser>> logger)
     {
         _userRepository = deps.UserRepository;
@@ -235,13 +238,29 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         if (_roleOptions.EnablePermissionCaching)
         {
             var cacheKey = $"auth_cache_{userId}";
-            if (_cache.TryGetValue(cacheKey, out object? cachedObj) && cachedObj is (List<string> cachedRoles, List<string> cachedPermissions)) return (cachedRoles, cachedPermissions);
+            var cached = await _cache.GetStringAsync(cacheKey);
+            if (cached != null)
+            {
+                try
+                {
+                    var entry = JsonSerializer.Deserialize<PermissionCacheEntry>(cached);
+                    if (entry != null) return (entry.Roles, entry.Permissions);
+                }
+                catch
+                {
+                    // Deserialization failure → treat as cache miss
+                }
+            }
 
             var r = (await _roleRepository.GetRoleNamesByUserIdAsync(userId)).ToList();
             var p = (await _permissionResolver.GetPermissionsAsync(userId)).ToList();
             if (!_roleOptions.AllowMultipleRoles && r.Count > 1) r = r.Take(1).ToList();
 
-            _cache.Set(cacheKey, (r, p), TimeSpan.FromMinutes(_roleOptions.PermissionCacheMinutes));
+            var serialized = JsonSerializer.Serialize(new PermissionCacheEntry(r, p));
+            await _cache.SetStringAsync(cacheKey, serialized, new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(_roleOptions.PermissionCacheMinutes)
+            });
             return (r, p);
         }
 
