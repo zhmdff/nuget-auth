@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Threading.Channels;
 using System.Threading.RateLimiting;
 using System.Text.Json.Serialization;
 
@@ -52,6 +53,11 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton(options.EmergencyAccess);
         services.AddSingleton(options.Database);
         services.AddSingleton(options.Audit);
+
+        // Audit batch channel — singleton shared between DefaultAuditLogger (writer) and AuditFlushService (reader)
+        services.AddSingleton(Channel.CreateUnbounded<AuditLog>(
+            new UnboundedChannelOptions { SingleReader = true }));
+
         services.AddSingleton(options.OAuth);
         services.AddSingleton(options.Role);
         services.AddSingleton(options.SecurityHeaders);
@@ -220,6 +226,8 @@ public static class AuthServiceCollectionExtensions
         }
 
         services.AddHostedService<TokenCleanupService<TUser>>();
+        if (options.Audit.EnableBatchLogging)
+            services.AddHostedService<AuditFlushService>();
         if (options.SuperAdmin.CreateIfNotExists)
             services.AddHostedService<SuperAdminSeeder<TUser>>();
     }
