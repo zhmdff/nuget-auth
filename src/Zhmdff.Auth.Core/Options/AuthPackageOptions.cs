@@ -641,13 +641,13 @@ public class RoleOptions
     /// If true, user permissions and roles are cached in memory.
     /// Hierarchical key: <c>Auth:Role:EnablePermissionCaching</c> | Flat/env key: <c>AUTH_PERMISSION_CACHING_ENABLED</c>
     /// </summary>
-    public bool EnablePermissionCaching { get; set; } = false;
+    public bool EnablePermissionCaching { get; set; } = true;
 
     /// <summary>
-    /// Cache duration in minutes (default: 10).
+    /// Cache duration in minutes (default: 5).
     /// Hierarchical key: <c>Auth:Role:PermissionCacheMinutes</c> | Flat/env key: <c>AUTH_PERMISSION_CACHE_MINUTES</c>
     /// </summary>
-    public int PermissionCacheMinutes { get; set; } = 10;
+    public int PermissionCacheMinutes { get; set; } = 5;
 }
 public class SecurityHeadersOptions
 {

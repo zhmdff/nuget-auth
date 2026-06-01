@@ -62,4 +62,18 @@ public class AuthPackageOptionsTests
         // Assert
         Assert.Equal("Strict", options.Cookie.SameSite);
     }
+
+    [Fact]
+    public void RoleOptions_DefaultEnablePermissionCaching_IsTrue()
+    {
+        var opts = new RoleOptions();
+        Assert.True(opts.EnablePermissionCaching);
+    }
+
+    [Fact]
+    public void RoleOptions_DefaultPermissionCacheMinutes_IsFive()
+    {
+        var opts = new RoleOptions();
+        Assert.Equal(5, opts.PermissionCacheMinutes);
+    }
 }
