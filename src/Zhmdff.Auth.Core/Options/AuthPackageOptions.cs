@@ -636,6 +636,7 @@ public class OAuthOptions
     public GitHubOAuthOptions GitHub { get; set; } = new();
     public FacebookOAuthOptions Facebook { get; set; } = new();
     public AppleOAuthOptions Apple { get; set; } = new();
+    public OAuthCallbackPaths CallbackPaths { get; set; } = new();
 }
 
 public class GoogleOAuthOptions
@@ -672,6 +673,20 @@ public class AppleOAuthOptions
     public string PrivateKey { get; set; } = string.Empty; // .p8 file content
     public string? RedirectUri { get; set; }
 }
+
+/// <summary>
+/// Relative route paths for OAuth callback endpoints, appended to the /auth group.
+/// Example: "google/callback" maps to /auth/google/callback (default).
+/// Override when your reverse proxy rewrites paths or you need non-standard routes.
+/// </summary>
+public class OAuthCallbackPaths
+{
+    public string Google   { get; set; } = "google/callback";
+    public string GitHub   { get; set; } = "github/callback";
+    public string Facebook { get; set; } = "facebook/callback";
+    public string Apple    { get; set; } = "apple/callback";
+}
+
 public class RoleOptions
 {
     /// <summary>

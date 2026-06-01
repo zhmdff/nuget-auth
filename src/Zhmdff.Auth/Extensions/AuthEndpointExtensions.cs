@@ -90,6 +90,15 @@ public static class AuthEndpointExtensions
 
             var lowerName = providerName.ToLowerInvariant();
 
+            var callbackPath = providerName switch
+            {
+                "Google"   => options.OAuth.CallbackPaths.Google,
+                "GitHub"   => options.OAuth.CallbackPaths.GitHub,
+                "Facebook" => options.OAuth.CallbackPaths.Facebook,
+                "Apple"    => options.OAuth.CallbackPaths.Apple,
+                _          => $"{lowerName}/callback"
+            };
+
             // Initiation: generate a random state nonce, store returnUrl in cache, redirect to provider
             group.MapGet($"/{lowerName}", async (
                 string? returnUrl,
@@ -117,7 +126,7 @@ public static class AuthEndpointExtensions
             });
 
             // Callback: validate state, exchange code, issue tokens
-            group.MapGet($"/{lowerName}/callback", async (
+            group.MapGet($"/{callbackPath}", async (
                 string? code,
                 string? state,
                 IAuthService<TUser> authService,

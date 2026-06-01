@@ -76,4 +76,18 @@ public class AuthPackageOptionsTests
         var opts = new RoleOptions();
         Assert.Equal(5, opts.PermissionCacheMinutes);
     }
+
+    [Fact]
+    public void OAuthCallbackPaths_DefaultGooglePath_IsGoogleCallback()
+    {
+        var opts = new OAuthCallbackPaths();
+        Assert.Equal("google/callback", opts.Google);
+    }
+
+    [Fact]
+    public void OAuthCallbackPaths_DefaultGitHubPath_IsGitHubCallback()
+    {
+        var opts = new OAuthCallbackPaths();
+        Assert.Equal("github/callback", opts.GitHub);
+    }
 }
