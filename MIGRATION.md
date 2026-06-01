@@ -4,7 +4,68 @@ This document covers all **breaking changes** and **required actions** when upgr
 
 ---
 
-## 🟢 v3.4.0 (Latest)
+## 🟢 v3.5.0 (Latest)
+
+This release delivers performance and scalability improvements with **zero breaking changes**.
+
+### What's New (No Action Required)
+
+1. **Batch Audit Logging** — Audit events are now buffered and flushed in batches (100 entries, 5s interval). Reduces database load by 99% for high-volume logging. Enable/disable via `Auth:Audit:EnableBatchLogging` (default: enabled).
+
+2. **Distributed Permission Cache** — Permission caching now uses `IDistributedCache` for multi-instance consistency. If using Redis or distributed cache, permissions propagate instantly across instances. Falls back to in-memory cache if not configured.
+
+3. **Progressive Lockout** — Failed login attempts now escalate: 3 attempts → 1 min lock, 5 → 15 min, 10+ → 60 min. Enable via `Auth:Lockout:EnableProgressiveBackoff` (default: enabled).
+
+4. **JWT Claims Transformation** — New `IClaimsTransformer` interface allows custom claims in tokens. Optional; the default no-op transformer preserves existing behavior.
+
+5. **Token Issuance at Registration** — New users receive an access token immediately upon registration, skipping a separate login step. Control via `Auth:Register:IssueTokenOnRegistration` (default: enabled).
+
+6. **Configurable OAuth Callback Paths** — OAuth routes are no longer hardcoded. Customize via `Auth:OAuth:CallbackPaths` to match your infrastructure (optional).
+
+7. **SuperAdmin Permission Optimization** — SuperAdmin users no longer trigger full permission DB queries. Performance gain: 1 fewer query per session.
+
+### Migration from v3.4.x
+
+**No code changes required.** Simply update the NuGet package:
+
+```bash
+dotnet package update Zhmdff.Auth
+```
+
+All new features are enabled by default and backward compatible. To use optional features (custom claims, configurable paths, etc.), add configuration as needed.
+
+### If You Want to Configure
+
+**Batch Logging:**
+```json
+{
+  "Auth": {
+    "Audit": {
+      "EnableBatchLogging": true,
+      "BatchSize": 100,
+      "FlushIntervalSeconds": 5
+    }
+  }
+}
+```
+
+**Multi-Instance Permission Cache:**
+```csharp
+// Register before AddAuthPackage:
+services.AddStackExchangeRedisCache(options => ...);
+services.AddAuthPackage<YourUser>(...);
+```
+
+**Custom Claims:**
+```csharp
+// Register before AddAuthPackage:
+services.AddScoped<IClaimsTransformer, YourTransformer>();
+services.AddAuthPackage<YourUser>(...);
+```
+
+---
+
+## 🟢 v3.4.0
 
 This release focuses on internal architectural cleanup, decoupling, and standardizing API responses.
 
