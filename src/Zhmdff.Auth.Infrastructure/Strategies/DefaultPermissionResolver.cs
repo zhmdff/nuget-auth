@@ -47,9 +47,20 @@ public class DefaultPermissionResolver : IPermissionResolver
 
     public bool IsSuperAdmin(BaseAuthUser user)
     {
-        if (string.Equals(user.UserName, _superAdminOptions.Username, StringComparison.OrdinalIgnoreCase)) return true;
-        if (string.Equals(user.Email, _superAdminOptions.Email, StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
+        const int MaxLength = 512;
+
+        var userEmail = System.Text.Encoding.UTF8.GetBytes(user.Email?.ToUpperInvariant() ?? "");
+        var cfgEmail  = System.Text.Encoding.UTF8.GetBytes(_superAdminOptions.Email?.ToUpperInvariant() ?? "");
+        var userUsername = System.Text.Encoding.UTF8.GetBytes(user.UserName?.ToUpperInvariant() ?? "");
+        var cfgUsername  = System.Text.Encoding.UTF8.GetBytes(_superAdminOptions.Username?.ToUpperInvariant() ?? "");
+
+        Array.Resize(ref userEmail, MaxLength);
+        Array.Resize(ref cfgEmail, MaxLength);
+        Array.Resize(ref userUsername, MaxLength);
+        Array.Resize(ref cfgUsername, MaxLength);
+
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userEmail, cfgEmail)
+            || System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userUsername, cfgUsername);
     }
 
     public async Task<bool> IsSuperAdminAsync(BaseAuthUser user)
