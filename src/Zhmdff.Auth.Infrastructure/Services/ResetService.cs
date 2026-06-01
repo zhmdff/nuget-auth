@@ -99,13 +99,18 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
 
         var user = await _userRepository.GetByIdentifierAsync(request.Identifier);
         if (user == null || user.IsDeleted || !user.IsActive)
-        {
             return new AuthResult { Success = false, ErrorMessage = "Invalid request." };
-        }
 
         var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
-        if (entry == null || entry.OtpHash != OtpHelper.HashOtp(request.Otp, user.Id.ToString()))
+        if (entry == null)
+            return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired." };
+
+        if (entry.OtpHash != OtpHelper.HashOtp(request.Otp, user.Id.ToString()))
         {
+            entry.AttemptCount++;
+            if (entry.AttemptCount >= _resetOptions.MaxOtpVerifyAttempts)
+                entry.IsUsed = true;
+            await _unitOfWork.SaveChangesAsync();
             return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired.", User = UserDto.FromUser(user, null) };
         }
 

@@ -300,6 +300,10 @@ public class AuthPackageOptions
         Get(config, "Auth:PasswordReset:OtpExpiryMinutes", "AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES"),
         out var otpExp)) opt.PasswordReset.OtpExpiryMinutes = otpExp;
 
+        if (int.TryParse(
+            Get(config, "Auth:PasswordReset:MaxOtpVerifyAttempts", "AUTH_PASSWORD_RESET_MAX_OTP_ATTEMPTS"),
+            out var maxOtpAttempts)) opt.PasswordReset.MaxOtpVerifyAttempts = maxOtpAttempts;
+
         var mgDomain = Get(config, "Auth:PasswordReset:MailgunDomain", "AUTH_MAILGUN_DOMAIN");
         if (!string.IsNullOrEmpty(mgDomain)) opt.PasswordReset.MailgunDomain = mgDomain;
 
@@ -705,6 +709,13 @@ public class PasswordResetOptions
     /// Hierarchical key: <c>Auth:PasswordReset:ResendCooldownSeconds</c> | Flat/env key: <c>AUTH_PASSWORD_RESET_RESEND_COOLDOWN</c>
     /// </summary>
     public int ResendCooldownSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// Maximum failed verification attempts before the OTP is invalidated (default: 5).
+    /// After this limit the user must request a new OTP.
+    /// Hierarchical key: <c>Auth:PasswordReset:MaxOtpVerifyAttempts</c> | Flat/env key: <c>AUTH_PASSWORD_RESET_MAX_OTP_ATTEMPTS</c>
+    /// </summary>
+    public int MaxOtpVerifyAttempts { get; set; } = 5;
 
     /// <summary>
     /// OTP validity window in minutes (default: 10).

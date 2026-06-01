@@ -22,6 +22,9 @@ public class PasswordResetOtp
     /// <summary>True once successfully used or explicitly invalidated.</summary>
     public bool IsUsed { get; set; } = false;
 
+    /// <summary>Number of failed verification attempts against this OTP.</summary>
+    public int AttemptCount { get; set; } = 0;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     [MaxLength(45)]

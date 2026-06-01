@@ -33,7 +33,7 @@ public class AuthServiceResetPasswordTests : IDisposable
         _options = Options.Create(new AuthPackageOptions
         {
             Password = new PasswordOptions { MinLength = 8 },
-            PasswordReset = new PasswordResetOptions { Enabled = true, OtpExpiryMinutes = 10 }
+            PasswordReset = new PasswordResetOptions { Enabled = true, OtpExpiryMinutes = 10, MaxOtpVerifyAttempts = 5 }
         });
     }
 
@@ -161,5 +161,58 @@ public class AuthServiceResetPasswordTests : IDisposable
         // Assert
         Assert.False(result.Success);
         Assert.Contains("at least", result.ErrorMessage?.ToLower());
+    }
+
+    [Fact]
+    public async Task VerifyResetCode_ExceedsMaxAttempts_InvalidatesOtp()
+    {
+        var service = CreateService();
+        var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com", IsActive = true };
+        var otpEntry = new PasswordResetOtp
+        {
+            UserId = user.Id,
+            OtpHash = OtpHelper.HashOtp("999999", user.Id.ToString()),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(10),
+            AttemptCount = 0
+        };
+
+        _userRepo.Setup(r => r.GetByIdentifierAsync("test@example.com")).ReturnsAsync(user);
+        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otpEntry);
+
+        // 5 bad guesses
+        for (int i = 0; i < 5; i++)
+        {
+            await service.VerifyResetCodeAsync(
+                new VerifyResetCodeRequest("test@example.com", "000000"),
+                new RequestMetadata(null, null));
+        }
+
+        Assert.True(otpEntry.IsUsed);
+        Assert.Equal(5, otpEntry.AttemptCount);
+    }
+
+    [Fact]
+    public async Task VerifyResetCode_CorrectOtpWithinAttemptLimit_Succeeds()
+    {
+        var service = CreateService();
+        var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com", IsActive = true };
+        var rawOtp = "654321";
+        var otpEntry = new PasswordResetOtp
+        {
+            UserId = user.Id,
+            OtpHash = OtpHelper.HashOtp(rawOtp, user.Id.ToString()),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(10),
+            AttemptCount = 2 // 2 prior failures, still under limit of 5
+        };
+
+        _userRepo.Setup(r => r.GetByIdentifierAsync("test@example.com")).ReturnsAsync(user);
+        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otpEntry);
+
+        var result = await service.VerifyResetCodeAsync(
+            new VerifyResetCodeRequest("test@example.com", rawOtp),
+            new RequestMetadata(null, null));
+
+        Assert.True(result.Success);
+        Assert.False(otpEntry.IsUsed);
     }
 }
