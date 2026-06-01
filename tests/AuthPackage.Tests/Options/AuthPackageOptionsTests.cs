@@ -90,4 +90,25 @@ public class AuthPackageOptionsTests
         var opts = new OAuthCallbackPaths();
         Assert.Equal("github/callback", opts.GitHub);
     }
+
+    [Fact]
+    public void AuditOptions_DefaultEnableBatchLogging_IsTrue()
+    {
+        var opts = new AuditOptions();
+        Assert.True(opts.EnableBatchLogging);
+    }
+
+    [Fact]
+    public void AuditOptions_DefaultBatchSize_Is100()
+    {
+        var opts = new AuditOptions();
+        Assert.Equal(100, opts.BatchSize);
+    }
+
+    [Fact]
+    public void AuditOptions_DefaultFlushIntervalSeconds_Is5()
+    {
+        var opts = new AuditOptions();
+        Assert.Equal(5, opts.FlushIntervalSeconds);
+    }
 }

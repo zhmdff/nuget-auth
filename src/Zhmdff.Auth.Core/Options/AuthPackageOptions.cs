@@ -376,6 +376,19 @@ public class AuthPackageOptions
             var env = Get("ASPNETCORE_ENVIRONMENT", config);
             opt.Cookie.SameSite = (env == "Production") ? "None" : "Lax";
         }
+
+        // Audit batch logging options
+        var auditBatch = Get(config, "Auth:Audit:EnableBatchLogging", "AUTH_AUDIT_BATCH_LOGGING");
+        if (!string.IsNullOrEmpty(auditBatch) && bool.TryParse(auditBatch, out var batchEnabled))
+            opt.Audit.EnableBatchLogging = batchEnabled;
+
+        if (int.TryParse(
+            Get(config, "Auth:Audit:BatchSize", "AUTH_AUDIT_BATCH_SIZE"),
+            out var batchSize)) opt.Audit.BatchSize = batchSize;
+
+        if (int.TryParse(
+            Get(config, "Auth:Audit:FlushIntervalSeconds", "AUTH_AUDIT_FLUSH_INTERVAL_SECONDS"),
+            out var flushSecs)) opt.Audit.FlushIntervalSeconds = flushSecs;
     }
     public AuthPreset Preset { get; set; } = AuthPreset.Public;
     public JwtOptions Jwt { get; set; } = new();
@@ -532,6 +545,25 @@ public class LockoutOptions
 public class AuditOptions
 {
     public bool EnableAuditLogging { get; set; } = true;
+
+    /// <summary>
+    /// When true (default), audit entries are buffered in a Channel and flushed in batches.
+    /// When false, entries are written to DB immediately on each call (original behavior).
+    /// Hierarchical key: <c>Auth:Audit:EnableBatchLogging</c> | Flat/env key: <c>AUTH_AUDIT_BATCH_LOGGING</c>
+    /// </summary>
+    public bool EnableBatchLogging { get; set; } = true;
+
+    /// <summary>
+    /// Maximum audit entries per flush batch (default: 100).
+    /// Hierarchical key: <c>Auth:Audit:BatchSize</c> | Flat/env key: <c>AUTH_AUDIT_BATCH_SIZE</c>
+    /// </summary>
+    public int BatchSize { get; set; } = 100;
+
+    /// <summary>
+    /// Seconds to wait before flushing an incomplete batch (default: 5).
+    /// Hierarchical key: <c>Auth:Audit:FlushIntervalSeconds</c> | Flat/env key: <c>AUTH_AUDIT_FLUSH_INTERVAL_SECONDS</c>
+    /// </summary>
+    public int FlushIntervalSeconds { get; set; } = 5;
 }
 
 public class AuthCookieOptions
