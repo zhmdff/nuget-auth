@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
@@ -78,58 +79,95 @@ public static class AuthEndpointExtensions
         {
             var providerEnabled = providerName switch
             {
-                "Google" => options.OAuth.Google.Enabled,
-                "GitHub" => options.OAuth.GitHub.Enabled,
+                "Google"   => options.OAuth.Google.Enabled,
+                "GitHub"   => options.OAuth.GitHub.Enabled,
                 "Facebook" => options.OAuth.Facebook.Enabled,
-                "Apple" => options.OAuth.Apple.Enabled,
-                _ => false
+                "Apple"    => options.OAuth.Apple.Enabled,
+                _          => false
             };
 
-            if (providerEnabled)
+            if (!providerEnabled) continue;
+
+            var lowerName = providerName.ToLowerInvariant();
+
+            // Initiation: generate a random state nonce, store returnUrl in cache, redirect to provider
+            group.MapGet($"/{lowerName}", async (
+                string? returnUrl,
+                HttpContext context,
+                IDistributedCache cache,
+                IOptions<AuthPackageOptions> opt) =>
             {
-                var lowerName = providerName.ToLowerInvariant();
-
-                group.MapGet($"/{lowerName}", (string? returnUrl, HttpContext context) =>
+                var state = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                var entry = System.Text.Json.JsonSerializer.Serialize(new
                 {
-                    var p = context.RequestServices.GetServices<IOAuthProvider>().First(x => x.ProviderName == providerName);
-                    return Results.Redirect(p.GetAuthorizationUrl(returnUrl ?? ""));
+                    returnUrl = returnUrl ?? "",
+                    provider = providerName,
+                    createdAt = DateTime.UtcNow
                 });
 
-                group.MapGet($"/{lowerName}/callback", async (string? code, string? state, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+                await cache.SetStringAsync($"oauth:state:{state}", entry,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5)
+                    });
+
+                var p = context.RequestServices.GetServices<IOAuthProvider>()
+                              .First(x => x.ProviderName == providerName);
+                return Results.Redirect(p.GetAuthorizationUrl(state));
+            });
+
+            // Callback: validate state, exchange code, issue tokens
+            group.MapGet($"/{lowerName}/callback", async (
+                string? code,
+                string? state,
+                IAuthService<TUser> authService,
+                HttpContext context,
+                IOptions<AuthPackageOptions> opt,
+                IDistributedCache cache) =>
+            {
+                try
                 {
-                    try
+                    // Validate state (CSRF protection)
+                    if (string.IsNullOrEmpty(state))
+                        return OAuthRedirect(null, "invalid_state", opt.Value);
+
+                    var stateJson = await cache.GetStringAsync($"oauth:state:{state}");
+                    if (stateJson == null)
+                        return OAuthRedirect(null, "invalid_state", opt.Value);
+
+                    await cache.RemoveAsync($"oauth:state:{state}"); // one-time use
+
+                    var stateData = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(stateJson);
+                    var storedReturnUrl = stateData.GetProperty("returnUrl").GetString();
+
+                    if (string.IsNullOrEmpty(code))
+                        return OAuthRedirect(storedReturnUrl, "missing_code", opt.Value);
+
+                    var p = context.RequestServices.GetServices<IOAuthProvider>()
+                                  .First(x => x.ProviderName == providerName);
+                    var socialUser = await p.ExchangeCodeAsync(code);
+                    var authResult = await authService.SocialLoginAsync(
+                        socialUser.Provider, socialUser.ProviderUserId,
+                        socialUser.Email, socialUser.FullName,
+                        GetMetadata(context), context.User);
+
+                    if (!authResult.Success)
                     {
-                        if (string.IsNullOrEmpty(code))
-                        {
-                            return OAuthRedirect(state, "missing_code", opt.Value);
-                        }
-
-                        var p = context.RequestServices.GetServices<IOAuthProvider>().First(x => x.ProviderName == providerName);
-                        var socialUser = await p.ExchangeCodeAsync(code);
-                        var authResult = await authService.SocialLoginAsync(socialUser.Provider, socialUser.ProviderUserId, socialUser.Email, socialUser.FullName, GetMetadata(context), context.User);
-
-                        if (!authResult.Success)
-                        {
-                            if (authResult.LinkRequired)
-                            {
-                                return OAuthLinkRequiredRedirect(state, authResult.Email!, socialUser.Provider, socialUser.ProviderUserId, opt.Value);
-                            }
-                            return OAuthRedirect(state, "login_failed", opt.Value);
-                        }
-
-                        if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
-                        {
-                            AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
-                        }
-
-                        return Results.Redirect(GetFinalRedirectUrl(state, opt.Value));
+                        if (authResult.LinkRequired)
+                            return OAuthLinkRequiredRedirect(storedReturnUrl, authResult.Email!, socialUser.Provider, socialUser.ProviderUserId, opt.Value);
+                        return OAuthRedirect(storedReturnUrl, "login_failed", opt.Value);
                     }
-                    catch (Exception)
-                    {
-                        return OAuthRedirect(state, "social_auth_error", opt.Value);
-                    }
-                });
-            }
+
+                    if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                        AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+
+                    return Results.Redirect(GetFinalRedirectUrl(storedReturnUrl, opt.Value));
+                }
+                catch (Exception)
+                {
+                    return OAuthRedirect(null, "social_auth_error", opt.Value);
+                }
+            });
         }
     }
 
@@ -325,7 +363,7 @@ public static class AuthEndpointExtensions
         response.Cookies.Append(options.Cookie.CookieName, token, new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = options.Cookie.Secure,
             SameSite = sameSiteMode,
             Expires = DateTimeOffset.UtcNow.AddDays(options.RefreshToken.ExpiryDays),
             IsEssential = true

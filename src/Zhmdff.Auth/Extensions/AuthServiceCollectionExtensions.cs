@@ -60,6 +60,7 @@ public static class AuthServiceCollectionExtensions
 
         services.AddSingleton<EnvStartupValidator>();
         services.AddMemoryCache();
+        services.AddDistributedMemoryCache();
         services.AddCors();
         services.AddAntiforgery(opt => opt.HeaderName = "X-CSRF-TOKEN");
 
@@ -103,6 +104,14 @@ public static class AuthServiceCollectionExtensions
             if (provider == "postgres")
             {
                 db.UseNpgsql(connStr, b =>
+                {
+                    if (!string.IsNullOrEmpty(migrationsAssembly))
+                        b.MigrationsAssembly(migrationsAssembly);
+                });
+            }
+            else if (provider == "sqlite")
+            {
+                db.UseSqlite(connStr, b =>
                 {
                     if (!string.IsNullOrEmpty(migrationsAssembly))
                         b.MigrationsAssembly(migrationsAssembly);
@@ -245,6 +254,10 @@ public static class AuthServiceCollectionExtensions
             opt.AddPolicy("AdminOrSuperAdmin", policy => policy.RequireRole("Admin", SuperAdminOptions.RoleName));
             opt.AddPolicy("Authenticated", policy => policy.RequireAuthenticatedUser());
         });
+
+        // Dynamic policy provider: resolves "permission:<name>" policies at runtime
+        // so consumers can call .RequirePermission("orders.void") without pre-registering every permission.
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, PermissionAuthorizationPolicyProvider>();
     }
 
     private static void AddAuthRateLimiting(this IServiceCollection services, AuthPackageOptions options)
