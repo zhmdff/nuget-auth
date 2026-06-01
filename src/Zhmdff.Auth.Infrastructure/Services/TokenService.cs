@@ -164,22 +164,70 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
 
     public async Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)
     {
-        if (!_emergencyAccessOptions.Enabled || string.IsNullOrEmpty(_emergencyAccessOptions.Key))
+        if (!_emergencyAccessOptions.Enabled || string.IsNullOrEmpty(_emergencyAccessOptions.KeyHash))
         {
             return new AuthResult { Success = false, ErrorMessage = "Emergency access is disabled" };
         }
 
-        if (emergencyKey != _emergencyAccessOptions.Key)
+        byte[] incomingHash;
+        try
+        {
+            incomingHash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(emergencyKey));
+        }
+        catch
         {
             return new AuthResult { Success = false, ErrorMessage = "Invalid emergency key" };
         }
 
-        var emergencyUser = new TUser { Id = BaseAuthUser.EmergencyAccessUserId, UserName = "__emergency__", FullName = "Emergency Access" };
-        var token = _tokenGenerator.GenerateAccessToken(emergencyUser, new[] { SuperAdminOptions.RoleName, "Emergency" }, Enumerable.Empty<string>(), null, _emergencyAccessOptions.TokenExpiryMinutes);
+        byte[] configHash;
+        try
+        {
+            configHash = Convert.FromBase64String(_emergencyAccessOptions.KeyHash);
+        }
+        catch
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Emergency access misconfigured" };
+        }
+
+        if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(incomingHash, configHash))
+        {
+            return new AuthResult { Success = false, ErrorMessage = "Invalid emergency key" };
+        }
+
+        var emergencyUser = new TUser
+        {
+            Id = BaseAuthUser.EmergencyAccessUserId,
+            UserName = "__emergency__",
+            FullName = "Emergency Access"
+        };
+        var token = _tokenGenerator.GenerateAccessToken(
+            emergencyUser,
+            new[] { SuperAdminOptions.RoleName, "Emergency" },
+            Enumerable.Empty<string>(),
+            null,
+            _emergencyAccessOptions.TokenExpiryMinutes);
 
         await _eventHandler.OnEmergencyAccessUsedAsync(metadata.IpAddress ?? "unknown");
 
         return new AuthResult { Success = true, AccessToken = token };
+    }
+
+    public async Task<AuthResult> IssueTokenForUserAsync(TUser user, IEnumerable<Claim>? additionalClaims = null, int? expiryMinutes = null)
+    {
+        var (roles, permissions) = await GetRolesAndPermissionsAsync(user.Id);
+        var enrichedClaims = await _claimsEnricher.EnrichAsync(user);
+        var allExtra = enrichedClaims.Concat(additionalClaims ?? Enumerable.Empty<Claim>());
+
+        var accessToken = _tokenGenerator.GenerateAccessToken(user, roles, permissions, allExtra, expiryMinutes);
+        return new AuthResult
+        {
+            Success = true,
+            AccessToken = accessToken,
+            User = UserDto.FromUser(user, roles),
+            Roles = roles,
+            Permissions = permissions
+        };
     }
 
     private async Task<(List<string> roles, List<string> permissions)> GetRolesAndPermissionsAsync(Guid userId)

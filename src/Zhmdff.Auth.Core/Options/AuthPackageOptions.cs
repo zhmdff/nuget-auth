@@ -115,7 +115,16 @@ public class AuthPackageOptions
             opt.EmergencyAccess.Enabled = eEnabled;
 
         var emergKey = Get(config, "Auth:EmergencyAccess:Key", "AUTH_EMERGENCY_ACCESS_KEY");
-        if (!string.IsNullOrEmpty(emergKey)) opt.EmergencyAccess.Key = emergKey;
+        if (!string.IsNullOrEmpty(emergKey))
+        {
+            opt.EmergencyAccess.Key = emergKey;
+            var keyBytes = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(emergKey));
+            opt.EmergencyAccess.KeyHash = Convert.ToBase64String(keyBytes);
+        }
+
+        var emergKeyHash = Get(config, "Auth:EmergencyAccess:KeyHash", "AUTH_EMERGENCY_ACCESS_KEY_HASH");
+        if (!string.IsNullOrEmpty(emergKeyHash)) opt.EmergencyAccess.KeyHash = emergKeyHash;
 
         var emergIps = Get(config, "Auth:EmergencyAccess:AllowedIps", "AUTH_EMERGENCY_ACCESS_ALLOWED_IPS");
         if (!string.IsNullOrEmpty(emergIps))
@@ -565,6 +574,13 @@ public class EmergencyAccessOptions
     /// Hierarchical key: <c>Auth:EmergencyAccess:Key</c> | Flat/env key: <c>AUTH_EMERGENCY_ACCESS_KEY</c>
     /// </summary>
     public string? Key { get; set; }
+
+    /// <summary>
+    /// Base64-encoded SHA-256 hash of the emergency access key.
+    /// Set this directly instead of Key for extra security (Key is never stored).
+    /// Auto-computed from Key if Key is set via BindFromEnvironment.
+    /// </summary>
+    public string? KeyHash { get; set; }
 
     /// <summary>Token TTL in minutes (default: 5 minutes)</summary>
     public int TokenExpiryMinutes { get; set; } = 5;
