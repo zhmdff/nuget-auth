@@ -69,4 +69,41 @@ public class DefaultPermissionResolverTests
         var user = new ZhmdffAuthUser { Email = "anything@example.com", UserName = "other" };
         Assert.False(resolver.IsSuperAdmin(user));
     }
+
+    [Fact]
+    public async Task GetPermissionsAsync_SuperAdmin_ReturnsEmptyWithoutDbQuery()
+    {
+        var roleRepo = new Mock<IRoleRepository>();
+        var permRepo = new Mock<IPermissionRepository>();
+        var options = new SuperAdminOptions { Email = "admin@example.com" };
+        var resolver = new DefaultPermissionResolver(roleRepo.Object, permRepo.Object, options);
+
+        roleRepo.Setup(r => r.GetRoleNamesByUserIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new[] { "SuperAdmin" });
+
+        var permissions = await resolver.GetPermissionsAsync(Guid.NewGuid());
+
+        Assert.Empty(permissions);
+        permRepo.Verify(p => p.GetAllAsync(), Times.Never);
+        permRepo.Verify(p => p.GetByUserIdAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetPermissionsAsync_RegularUser_QueriesDbAndReturnsPermissions()
+    {
+        var roleRepo = new Mock<IRoleRepository>();
+        var permRepo = new Mock<IPermissionRepository>();
+        var options = new SuperAdminOptions { Email = "admin@example.com" };
+        var resolver = new DefaultPermissionResolver(roleRepo.Object, permRepo.Object, options);
+
+        roleRepo.Setup(r => r.GetRoleNamesByUserIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new[] { "Manager" });
+        permRepo.Setup(p => p.GetByUserIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new[] { new Permission { Name = "orders.read" } });
+
+        var permissions = await resolver.GetPermissionsAsync(Guid.NewGuid());
+
+        Assert.Contains("orders.read", permissions);
+        permRepo.Verify(p => p.GetAllAsync(), Times.Never);
+    }
 }

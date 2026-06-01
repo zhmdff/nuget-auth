@@ -29,12 +29,7 @@ public class DefaultPermissionResolver : IPermissionResolver
     public async Task<IEnumerable<string>> GetPermissionsAsync(Guid userId)
     {
         var roles = await _roleRepository.GetRoleNamesByUserIdAsync(userId);
-        if (IsSuperAdmin(roles))
-        {
-            // SuperAdmin gets all permissions
-            var all = await _permissionRepository.GetAllAsync();
-            return all.Select(p => p.Name);
-        }
+        if (IsSuperAdmin(roles)) return Enumerable.Empty<string>();
 
         var userPermissions = await _permissionRepository.GetByUserIdAsync(userId);
         return userPermissions.Select(p => p.Name).Distinct();
