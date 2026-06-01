@@ -67,12 +67,13 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         return await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             await _userRepository.CreateAsync(user);
-            
-            // Record initial password to history
             await AddToPasswordHistoryAsync(user.Id, user.PasswordHash);
-
             await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnUserCreatedAsync(user);
+
+            if (_options.Register.IssueTokenOnRegistration)
+                return await _tokenService.IssueTokenForUserAsync(user);
+
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
         }, ex => "Registration failed: " + ex.Message);
     }

@@ -284,6 +284,10 @@ public class AuthPackageOptions
         if (!string.IsNullOrEmpty(regAllowAnonymous) && bool.TryParse(regAllowAnonymous, out var allowAnonymous))
             opt.Register.AllowAnonymous = allowAnonymous;
 
+        var issueToken = Get(config, "Auth:Register:IssueTokenOnRegistration", "AUTH_REGISTER_ISSUE_TOKEN");
+        if (!string.IsNullOrEmpty(issueToken) && bool.TryParse(issueToken, out var issueTokenVal))
+            opt.Register.IssueTokenOnRegistration = issueTokenVal;
+
         // Password Reset / Mail providers
         var pwResetEnabled = Get(config, "Auth:PasswordReset:Enabled", "AUTH_PASSWORD_RESET_ENABLED");
         if (!string.IsNullOrEmpty(pwResetEnabled) && bool.TryParse(pwResetEnabled, out var pwResetEnabledVal))
@@ -785,6 +789,13 @@ public class RegisterOptions
     /// Hierarchical key: <c>Auth:Register:AllowAnonymous</c> | Flat/env key: <c>AUTH_REGISTER_ALLOW_ANONYMOUS</c>
     /// </summary>
     public bool AllowAnonymous { get; set; } = true;
+
+    /// <summary>
+    /// When true (default), registration returns a signed access token via IssueTokenForUserAsync.
+    /// Set to false to return only user info without a token (e.g. when email verification is required first).
+    /// Hierarchical key: <c>Auth:Register:IssueTokenOnRegistration</c> | Flat/env key: <c>AUTH_REGISTER_ISSUE_TOKEN</c>
+    /// </summary>
+    public bool IssueTokenOnRegistration { get; set; } = true;
 }
 
 public class CorsOptions
