@@ -22,6 +22,8 @@ public interface ILockoutPolicy
     bool IsLockedOut(BaseAuthUser user);
     void RecordFailedAttempt(BaseAuthUser user);
     void ResetAttempts(BaseAuthUser user);
+    /// <summary>Returns the lockout duration for a given failed-attempt count. Default: 15 min flat.</summary>
+    TimeSpan GetLockoutDuration(int failedAttemptCount) => TimeSpan.FromMinutes(15);
 }
 
 public interface IAuditLogger

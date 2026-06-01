@@ -500,10 +500,29 @@ public class RefreshTokenOptions
     public int TokenCleanupIntervalHours { get; set; } = 24;
 }
 
+public record LockoutStep(int FailedAttempts, int LockoutMinutes);
+
 public class LockoutOptions
 {
     public int MaxFailedAttempts { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// When true, lockout duration escalates with repeated failures.
+    /// Hierarchical key: <c>Auth:Lockout:EnableProgressiveBackoff</c>
+    /// </summary>
+    public bool EnableProgressiveBackoff { get; set; } = true;
+
+    /// <summary>
+    /// Ordered list of thresholds and their lockout durations.
+    /// The highest matching step is applied.
+    /// </summary>
+    public List<LockoutStep> ProgressiveSteps { get; set; } = new()
+    {
+        new(3, 1),
+        new(5, 15),
+        new(10, 60)
+    };
 }
 
 public class AuditOptions

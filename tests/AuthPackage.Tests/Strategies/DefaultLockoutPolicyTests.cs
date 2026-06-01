@@ -7,12 +7,13 @@ namespace Zhmdff.Auth.Tests.Strategies;
 
 public class DefaultLockoutPolicyTests
 {
-    private static DefaultLockoutPolicy CreatePolicy(int maxAttempts = 5, int lockoutMinutes = 15)
+    private static DefaultLockoutPolicy CreatePolicy(int maxAttempts = 5, int lockoutMinutes = 15, bool progressiveBackoff = true)
     {
         var options = new LockoutOptions
         {
             MaxFailedAttempts = maxAttempts,
-            LockoutMinutes = lockoutMinutes
+            LockoutMinutes = lockoutMinutes,
+            EnableProgressiveBackoff = progressiveBackoff
         };
         return new DefaultLockoutPolicy(options);
     }
@@ -68,7 +69,8 @@ public class DefaultLockoutPolicyTests
     [Fact]
     public void RecordFailedAttempt_ReachesMax_LocksAccount()
     {
-        var policy = CreatePolicy(maxAttempts: 3, lockoutMinutes: 15);
+        // Flat lockout: progressive backoff disabled so MaxFailedAttempts governs
+        var policy = CreatePolicy(maxAttempts: 3, lockoutMinutes: 15, progressiveBackoff: false);
         var user = CreateUser();
 
         policy.RecordFailedAttempt(user);
@@ -92,5 +94,54 @@ public class DefaultLockoutPolicyTests
 
         Assert.Equal(0, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
+    }
+
+    [Fact]
+    public void GetLockoutDuration_3Attempts_Returns1Minute()
+    {
+        var policy = CreatePolicy();
+        Assert.Equal(TimeSpan.FromMinutes(1), policy.GetLockoutDuration(3));
+    }
+
+    [Fact]
+    public void GetLockoutDuration_5Attempts_Returns15Minutes()
+    {
+        var policy = CreatePolicy();
+        Assert.Equal(TimeSpan.FromMinutes(15), policy.GetLockoutDuration(5));
+    }
+
+    [Fact]
+    public void GetLockoutDuration_10Attempts_Returns60Minutes()
+    {
+        var policy = CreatePolicy();
+        Assert.Equal(TimeSpan.FromMinutes(60), policy.GetLockoutDuration(10));
+    }
+
+    [Fact]
+    public void RecordFailedAttempt_Progressive_3rdAttemptLocksFor1Min()
+    {
+        var options = new LockoutOptions { EnableProgressiveBackoff = true };
+        var policy = new DefaultLockoutPolicy(options);
+        var user = new ZhmdffAuthUser { FailedLoginAttempts = 2 };
+
+        policy.RecordFailedAttempt(user);
+
+        Assert.NotNull(user.LockoutEnd);
+        var remaining = user.LockoutEnd!.Value - DateTime.UtcNow;
+        Assert.True(remaining.TotalSeconds > 50 && remaining.TotalSeconds <= 65);
+    }
+
+    [Fact]
+    public void RecordFailedAttempt_ProgressiveDisabled_UsesFlat()
+    {
+        var options = new LockoutOptions { EnableProgressiveBackoff = false, MaxFailedAttempts = 3, LockoutMinutes = 20 };
+        var policy = new DefaultLockoutPolicy(options);
+        var user = new ZhmdffAuthUser { FailedLoginAttempts = 2 };
+
+        policy.RecordFailedAttempt(user);
+
+        Assert.NotNull(user.LockoutEnd);
+        var remaining = user.LockoutEnd!.Value - DateTime.UtcNow;
+        Assert.True(remaining.TotalMinutes > 19 && remaining.TotalMinutes <= 21);
     }
 }

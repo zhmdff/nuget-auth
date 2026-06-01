@@ -14,18 +14,20 @@ public class DefaultLockoutPolicy : ILockoutPolicy
     public bool IsLockedOut(BaseAuthUser user)
     {
         if (user.LockoutEnd == null) return false;
-        if (user.LockoutEnd <= DateTime.UtcNow)
-        {
-            // Lockout expired
-            return false;
-        }
-        return true;
+        return user.LockoutEnd > DateTime.UtcNow;
     }
 
     public void RecordFailedAttempt(BaseAuthUser user)
     {
         user.FailedLoginAttempts++;
-        if (user.FailedLoginAttempts >= _options.MaxFailedAttempts)
+
+        if (_options.EnableProgressiveBackoff)
+        {
+            var duration = GetLockoutDuration(user.FailedLoginAttempts);
+            if (duration > TimeSpan.Zero)
+                user.LockoutEnd = DateTime.UtcNow.Add(duration);
+        }
+        else if (user.FailedLoginAttempts >= _options.MaxFailedAttempts)
         {
             user.LockoutEnd = DateTime.UtcNow.AddMinutes(_options.LockoutMinutes);
         }
@@ -35,5 +37,18 @@ public class DefaultLockoutPolicy : ILockoutPolicy
     {
         user.FailedLoginAttempts = 0;
         user.LockoutEnd = null;
+    }
+
+    public TimeSpan GetLockoutDuration(int failedAttemptCount)
+    {
+        if (!_options.EnableProgressiveBackoff)
+            return TimeSpan.FromMinutes(_options.LockoutMinutes);
+
+        var step = _options.ProgressiveSteps
+            .Where(s => failedAttemptCount >= s.FailedAttempts)
+            .OrderByDescending(s => s.FailedAttempts)
+            .FirstOrDefault();
+
+        return step != null ? TimeSpan.FromMinutes(step.LockoutMinutes) : TimeSpan.Zero;
     }
 }
