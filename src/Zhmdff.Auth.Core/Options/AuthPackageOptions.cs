@@ -448,7 +448,7 @@ public class AuthPackageOptions
 public class DatabaseOptions
 {
     /// <summary>
-    /// <c>postgres</c> | <c>mssql</c>
+    /// <c>postgres</c> | <c>mssql</c> | <c>sqlite</c>
     /// Hierarchical key: <c>Auth:Database:Provider</c> | Flat/env key: <c>AUTH_DB_PROVIDER</c>
     /// </summary>
     public string Provider { get; set; } = "mssql";
@@ -475,8 +475,17 @@ public class RateLimitOptions
     /// Hierarchical key: <c>Auth:RateLimit:EnableRateLimiting</c> | Flat/env key: <c>AUTH_RATELIMIT_ENABLED</c>
     /// </summary>
     public bool EnableRateLimiting { get; set; } = false;
+
+    /// <summary>Maximum requests allowed per window (default: 10).
+    /// Hierarchical key: <c>Auth:RateLimit:PermitLimit</c> | Flat/env key: <c>AUTH_RATELIMIT_PERMIT_LIMIT</c></summary>
     public int PermitLimit { get; set; } = 10;
+
+    /// <summary>Sliding window length in seconds (default: 60).
+    /// Hierarchical key: <c>Auth:RateLimit:WindowSeconds</c> | Flat/env key: <c>AUTH_RATELIMIT_WINDOW_SECONDS</c></summary>
     public int WindowSeconds { get; set; } = 60;
+
+    /// <summary>Number of requests to queue when the limit is reached before rejecting (default: 0 — reject immediately).
+    /// Hierarchical key: <c>Auth:RateLimit:QueueLimit</c> | Flat/env key: <c>AUTH_RATELIMIT_QUEUE_LIMIT</c></summary>
     public int QueueLimit { get; set; } = 0;
 }
 
@@ -509,6 +518,9 @@ public class RefreshTokenOptions
     /// Hierarchical key: <c>Auth:RefreshToken:ExpiryDays</c> | Flat/env key: <c>AUTH_REFRESH_TOKEN_EXP_DAYS</c>
     /// </summary>
     public int ExpiryDays { get; set; } = 7;
+
+    /// <summary>When true (default), each use of a refresh token issues a new one and revokes the old one.
+    /// Disabling this allows a single long-lived token but reduces security.</summary>
     public bool RotateTokens { get; set; } = true;
 
     /// <summary>
@@ -521,7 +533,12 @@ public record LockoutStep(int FailedAttempts, int LockoutMinutes);
 
 public class LockoutOptions
 {
+    /// <summary>Number of consecutive failed logins before the account is locked (default: 5).
+    /// Hierarchical key: <c>Auth:Lockout:MaxFailedAttempts</c> | Flat/env key: <c>AUTH_LOCKOUT_MAX_ATTEMPTS</c></summary>
     public int MaxFailedAttempts { get; set; } = 5;
+
+    /// <summary>Flat lockout duration in minutes when progressive backoff is disabled (default: 15).
+    /// Hierarchical key: <c>Auth:Lockout:LockoutMinutes</c> | Flat/env key: <c>AUTH_LOCKOUT_MINUTES</c></summary>
     public int LockoutMinutes { get; set; } = 15;
 
     /// <summary>
@@ -544,6 +561,7 @@ public class LockoutOptions
 
 public class AuditOptions
 {
+    /// <summary>Master toggle for audit logging (default: true). When false, no audit entries are written regardless of other audit settings.</summary>
     public bool EnableAuditLogging { get; set; } = true;
 
     /// <summary>
@@ -568,21 +586,54 @@ public class AuditOptions
 
 public class AuthCookieOptions
 {
+    /// <summary>When true (default), the refresh token is delivered in an HttpOnly cookie instead of the response body.
+    /// Hierarchical key: <c>Auth:Cookie:UseCookies</c></summary>
     public bool UseCookies { get; set; } = true;
+
+    /// <summary>Name of the refresh token cookie (default: <c>auth_refresh</c>).
+    /// Hierarchical key: <c>Auth:Cookie:CookieName</c> | Flat/env key: <c>AUTH_COOKIE_NAME</c></summary>
     public string CookieName { get; set; } = "auth_refresh";
+
+    /// <summary>Marks the cookie as HttpOnly, preventing JavaScript access (default: true). Keep true in production.
+    /// Hierarchical key: <c>Auth:Cookie:HttpOnly</c> | Flat/env key: <c>AUTH_COOKIE_HTTP_ONLY</c></summary>
     public bool HttpOnly { get; set; } = true;
+
+    /// <summary>Marks the cookie as Secure, transmitting only over HTTPS (default: true). Set false only for LAN HTTP deployments.
+    /// Hierarchical key: <c>Auth:Cookie:Secure</c> | Flat/env key: <c>AUTH_COOKIE_SECURE</c></summary>
     public bool Secure { get; set; } = true;
+
+    /// <summary>SameSite policy: <c>Lax</c>, <c>Strict</c>, or <c>None</c> (default: <c>Lax</c>; auto-set to <c>None</c> in Production).
+    /// Hierarchical key: <c>Auth:Cookie:SameSite</c> | Flat/env key: <c>AUTH_COOKIE_SAME_SITE</c></summary>
     public string SameSite { get; set; } = "Lax";
 }
 
 public class PasswordOptions
 {
+    /// <summary>Minimum password length (default: 8).
+    /// Hierarchical key: <c>Auth:Password:MinLength</c> | Flat/env key: <c>AUTH_PASSWORD_MIN_LENGTH</c></summary>
     public int MinLength { get; set; } = 8;
+
+    /// <summary>Require at least one uppercase letter (default: true).
+    /// Hierarchical key: <c>Auth:Password:RequireUppercase</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_UPPERCASE</c></summary>
     public bool RequireUppercase { get; set; } = true;
+
+    /// <summary>Require at least one lowercase letter (default: true).
+    /// Hierarchical key: <c>Auth:Password:RequireLowercase</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_LOWERCASE</c></summary>
     public bool RequireLowercase { get; set; } = true;
+
+    /// <summary>BCrypt work factor controlling hash cost (default: 11). Higher = slower but more secure. Range: 10–14 recommended.
+    /// Hierarchical key: <c>Auth:Password:BcryptWorkFactor</c> | Flat/env key: <c>AUTH_BCRYPT_WORK_FACTOR</c></summary>
     public int BcryptWorkFactor { get; set; } = 11;
+
+    /// <summary>Require at least one digit (default: true).
+    /// Hierarchical key: <c>Auth:Password:RequireDigit</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_DIGIT</c></summary>
     public bool RequireDigit { get; set; } = true;
+
+    /// <summary>Require at least one special character (default: false).
+    /// Hierarchical key: <c>Auth:Password:RequireSpecialChar</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR</c></summary>
     public bool RequireSpecialChar { get; set; } = false;
+
+    /// <summary>Number of previous passwords to remember and block reuse (default: 3). Set 0 to disable history checks.</summary>
     public int PasswordHistoryLimit { get; set; } = 3;
 }
 
@@ -673,36 +724,88 @@ public class OAuthOptions
 
 public class GoogleOAuthOptions
 {
+    /// <summary>Enable Google OAuth login (default: false). Requires <c>Auth:OAuth:Enabled</c> to also be true.
+    /// Flat/env key: <c>AUTH_GOOGLE_ENABLED</c></summary>
     public bool Enabled { get; set; } = false;
+
+    /// <summary>Google OAuth client ID from Google Cloud Console.
+    /// Flat/env key: <c>AUTH_GOOGLE_CLIENT_ID</c></summary>
     public string ClientId { get; set; } = string.Empty;
+
+    /// <summary>Google OAuth client secret.
+    /// Flat/env key: <c>AUTH_GOOGLE_CLIENT_SECRET</c></summary>
     public string ClientSecret { get; set; } = string.Empty;
+
+    /// <summary>OAuth callback URL. Defaults to <c>{BackendUrl}/auth/google/callback</c> when not set.
+    /// Flat/env key: <c>AUTH_GOOGLE_REDIRECT_URI</c></summary>
     public string? RedirectUri { get; set; }
+
+    /// <summary>OAuth state token TTL in minutes (default: 5). State tokens prevent CSRF during the OAuth flow.</summary>
     public int StateExpiryMinutes { get; set; } = 5;
 }
 
 public class GitHubOAuthOptions
 {
+    /// <summary>Enable GitHub OAuth login (default: false). Requires <c>Auth:OAuth:Enabled</c> to also be true.
+    /// Flat/env key: <c>AUTH_GITHUB_ENABLED</c></summary>
     public bool Enabled { get; set; } = false;
+
+    /// <summary>GitHub OAuth App client ID.
+    /// Flat/env key: <c>AUTH_GITHUB_CLIENT_ID</c></summary>
     public string ClientId { get; set; } = string.Empty;
+
+    /// <summary>GitHub OAuth App client secret.
+    /// Flat/env key: <c>AUTH_GITHUB_CLIENT_SECRET</c></summary>
     public string ClientSecret { get; set; } = string.Empty;
+
+    /// <summary>OAuth callback URL. Defaults to <c>{BackendUrl}/auth/github/callback</c> when not set.
+    /// Flat/env key: <c>AUTH_GITHUB_REDIRECT_URI</c></summary>
     public string? RedirectUri { get; set; }
 }
 
 public class FacebookOAuthOptions
 {
+    /// <summary>Enable Facebook OAuth login (default: false). Requires <c>Auth:OAuth:Enabled</c> to also be true.
+    /// Flat/env key: <c>AUTH_FACEBOOK_ENABLED</c></summary>
     public bool Enabled { get; set; } = false;
+
+    /// <summary>Facebook App ID.
+    /// Flat/env key: <c>AUTH_FACEBOOK_CLIENT_ID</c></summary>
     public string ClientId { get; set; } = string.Empty;
+
+    /// <summary>Facebook App secret.
+    /// Flat/env key: <c>AUTH_FACEBOOK_CLIENT_SECRET</c></summary>
     public string ClientSecret { get; set; } = string.Empty;
+
+    /// <summary>OAuth callback URL. Defaults to <c>{BackendUrl}/auth/facebook/callback</c> when not set.
+    /// Flat/env key: <c>AUTH_FACEBOOK_REDIRECT_URI</c></summary>
     public string? RedirectUri { get; set; }
 }
 
 public class AppleOAuthOptions
 {
+    /// <summary>Enable Apple Sign In (default: false). Requires <c>Auth:OAuth:Enabled</c> to also be true.
+    /// Flat/env key: <c>AUTH_APPLE_ENABLED</c></summary>
     public bool Enabled { get; set; } = false;
-    public string ClientId { get; set; } = string.Empty; // Services ID
+
+    /// <summary>Apple Services ID (not the App ID).
+    /// Flat/env key: <c>AUTH_APPLE_CLIENT_ID</c></summary>
+    public string ClientId { get; set; } = string.Empty;
+
+    /// <summary>Apple Developer Team ID (10-character string from the Apple Developer portal).
+    /// Flat/env key: <c>AUTH_APPLE_TEAM_ID</c></summary>
     public string TeamId { get; set; } = string.Empty;
+
+    /// <summary>Key ID for the Sign In with Apple private key.
+    /// Flat/env key: <c>AUTH_APPLE_KEY_ID</c></summary>
     public string KeyId { get; set; } = string.Empty;
-    public string PrivateKey { get; set; } = string.Empty; // .p8 file content
+
+    /// <summary>Contents of the .p8 private key file downloaded from the Apple Developer portal.
+    /// Flat/env key: <c>AUTH_APPLE_PRIVATE_KEY</c></summary>
+    public string PrivateKey { get; set; } = string.Empty;
+
+    /// <summary>OAuth callback URL. Defaults to <c>{BackendUrl}/auth/apple/callback</c> when not set.
+    /// Flat/env key: <c>AUTH_APPLE_REDIRECT_URI</c></summary>
     public string? RedirectUri { get; set; }
 }
 
@@ -821,10 +924,24 @@ public class PasswordResetOptions
 
 public class SmtpOptions
 {
+    /// <summary>SMTP server hostname or IP (e.g. <c>smtp.gmail.com</c>).
+    /// Flat/env key: <c>AUTH_SMTP_HOST</c></summary>
     public string Host { get; set; } = string.Empty;
+
+    /// <summary>SMTP server port (default: 587 for STARTTLS; use 465 for SSL).
+    /// Flat/env key: <c>AUTH_SMTP_PORT</c></summary>
     public int Port { get; set; } = 587;
+
+    /// <summary>SMTP authentication username (usually an email address).
+    /// Flat/env key: <c>AUTH_SMTP_USER</c></summary>
     public string Username { get; set; } = string.Empty;
+
+    /// <summary>SMTP authentication password or app password.
+    /// Flat/env key: <c>AUTH_SMTP_PASSWORD</c></summary>
     public string Password { get; set; } = string.Empty;
+
+    /// <summary>Use SSL/TLS for the SMTP connection (default: true).
+    /// Flat/env key: <c>AUTH_SMTP_USE_SSL</c></summary>
     public bool UseSsl { get; set; } = true;
 }
 
