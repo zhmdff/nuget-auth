@@ -1,6 +1,6 @@
 # 📦 Zhmdff.Auth — Master Documentation
 
-**Version:** `3.4.0` | **Target Runtime:** `.NET 8` | **License:** MIT
+**Version:** `3.5.1` | **Target Runtime:** `.NET 8` | **License:** MIT
 
 Comprehensive authentication and identity management package for ASP.NET Core. Designed for high-performance, modularity, and seamless integration with modern frontend frameworks.
 
@@ -62,7 +62,7 @@ The package supports hierarchical `appsettings.json`, flat keys, and Environment
 | `Auth:Jwt:SecretKey` | `AUTH_JWT_SECRET` | Required | Symmetric key for signing JWTs. |
 | `Auth:Jwt:ExpiryMinutes`| `AUTH_JWT_EXP_MINUTES`| `60` | JWT validity duration. |
 | `Auth:RefreshToken:ExpiryDays` | `AUTH_REFRESH_TOKEN_EXP_DAYS` | `7` | Refresh token validity. |
-| `Auth:Database:Provider` | `AUTH_DB_PROVIDER` | `mssql` | `mssql` or `postgres`. |
+| `Auth:Database:Provider` | `AUTH_DB_PROVIDER` | `mssql` | `mssql`, `postgres`, or `sqlite`. |
 | `Auth:Database:ConnectionString`| `AUTH_DB_CONNECTION_STRING`| Required | Connection string for EF Core. |
 | `Auth:ProjectId` | `AUTH_PROJECT_ID` | Required | Unique ID embedded in JWT claims. |
 | `Auth:EnvSecret` | `AUTH_ENV_SECRET` | Required | Internal secret for environment validation. |
@@ -119,6 +119,26 @@ services.AddScoped<IPasswordHasher, Argon2PasswordHasher>();
 ### 3. Permission Resolver
 Customize how permissions are mapped to roles by implementing `IPermissionResolver`.
 
+### Setup Guide
+
+#### 1. Middleware Order
+ASP.NET Core middleware is execution-order dependent. Incorrect placement will cause CORS or Authentication failures.
+- **Rule**: `UseCors()` must come before `UseAuthentication()` and `UseAuthorization()`.
+
+```csharp
+var app = builder.Build();
+
+app.UseCors(); // Must be before Auth
+app.UseAuthentication();
+app.UseAuthorization();
+```
+
+#### 2. EF Core Migrations (.NET 8)
+Ensure you use the matching major version for the design package to avoid compatibility errors.
+```bash
+dotnet add package Microsoft.EntityFrameworkCore.Design --version 8.0.0
+```
+
 ---
 
 ## 🚀 Setup Guide
@@ -138,22 +158,6 @@ app.MapAdminEndpoints<MyUser>();
 
 app.Run();
 ```
-
----
-
-## 🤖 AI Agent Consumption Protocol
-
-### Parsing Instructions
-- **Endpoints**: Use the tables above for exact route templates and DTO mapping.
-- **DTOs**: All DTOs are located in `Zhmdff.Auth.Core.DTOs`. Use strict PascalCase.
-- **Config**: Prefer environment variables (`AUTH_*`) for automated container configuration.
-
-### Recommended Prompt for Client Generation
-> "Using the Zhmdff.Auth API registry, generate a TypeScript client using Axios that handles JWT storage in memory and Refresh Tokens in HttpOnly cookies. Include interfaces for RegisterRequest, LoginRequest, and AuthResult."
-
-### Breaking Changes & Compatibility
-- **v3.4.0**: Introduces `ProjectId` requirement in JWT claims.
-- **Migration**: Ensure `AUTH_PROJECT_ID` is set in all environments to avoid `Unauthorized` errors on existing tokens.
 
 ---
 
