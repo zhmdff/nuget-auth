@@ -1,10 +1,5 @@
 # 📖 Zhmdff.Auth — Detailed Usage Guide
 
-> [!WARNING]
-> **Known Issues:**
-> - **OAuth Linking**: Issues reported with state management and concurrency during account linking.
-> - **Brevo Mail Sender**: Integration is currently not working properly.
-
 This guide provides step-by-step instructions and code examples for implementing the `Zhmdff.Auth` package in real-world applications, based on the patterns used in the `auth-test` reference project.
 
 ---
@@ -101,72 +96,6 @@ The package requires specific configuration to function. Below is a production-r
 
 ---
 
-## 🌐 Frontend Integration (Next.js)
-
-### 1. Global Auth Provider
-Wrap your application in the `AuthProvider` to enable global state management and automatic token handling.
-
-```tsx
-// app/AuthWrapper.tsx
-"use client";
-import { AuthProvider } from "@zhmdff/auth-react";
-
-export function AuthWrapper({ children }: { children: React.ReactNode }) {
-  return (
-    <AuthProvider
-      authUrl="https://api.myapp.com/auth"
-      apiUrl="https://api.myapp.com"
-    >
-      {children}
-    </AuthProvider>
-  );
-}
-```
-
-### 2. Implementing Login with MFA
-The `useAuth` hook manages the complex flow of checking for required 2FA codes.
-
-```tsx
-const { login, verifyMfa } = useAuth();
-
-// Standard Login
-const res = await login({ Identifier: email, Password: password });
-
-if (res.Success && res.RequiresTwoFactor) {
-    // Show MFA input field
-    setRequiresMfa(true);
-}
-
-// Verify MFA Code
-const mfaRes = await verifyMfa({ UserId: userId, Code: code });
-if (mfaRes.Success) {
-    router.push("/dashboard");
-}
-```
-
-### 3. Social Authentication
-Use the pre-built login buttons. The package handles the OAuth redirect and callback logic automatically.
-
-```tsx
-import { 
-  GoogleLoginButton, 
-  GitHubLoginButton, 
-  FacebookLoginButton, 
-  AppleLoginButton 
-} from "@zhmdff/auth-react";
-
-export function SocialLogins() {
-    return (
-        <div className="grid gap-4">
-            <GoogleLoginButton />
-            <GitHubLoginButton />
-        </div>
-    );
-}
-```
-
----
-
 ## 🛠 Advanced Scenarios
 
 ### 1. Role-Based Access Control (RBAC)
@@ -218,3 +147,7 @@ Enable emergency login via configuration. This is used when external identity pr
 - [ ] **HTTPS**: Ensure `Auth:Cookie:Secure` is true.
 - [ ] **Database**: Use `EnsureCreated()` or Migrations on startup only for testing environments. Use `ApplyMigrations()` in production.
 - [ ] **CORS**: Strictly define `Auth:Cors:AllowedOrigins` to prevent unauthorized cross-origin requests.
+
+---
+
+For full-stack integration (backend + frontend together) see [docs/USAGE.md](../../docs/USAGE.md).
