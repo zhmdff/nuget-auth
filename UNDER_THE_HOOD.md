@@ -18,16 +18,16 @@ The `AUTH_PRESET` setting determines the global entry policy.
 
 ## ⚙️ Step 2: `AddAuthPackage<TUser>()` — Service Registration
 
-### 2.8 — Social OAuth
+### 2.1 — Social OAuth
 Social providers are registered **only if** `AUTH_OAUTH_ENABLED` is true. 
 1. The package checks the master toggle.
 2. If true, it checks each individual provider toggle (`AUTH_GOOGLE_ENABLED`, etc.).
 3. Only providers that pass both checks are added to the DI container.
 
-### 2.1 — Configuration Injection
+### 2.2 — Configuration Injection
 In v3.4.0, sub-options are registered as direct Singletons. When you inject `JwtOptions` or `EmergencyAccessOptions`, you are receiving the pre-computed, validated configuration object directly, ensuring zero-latency configuration access and robust DI validation.
 
-### 2.12 — Hosted Services
+### 2.3 — Hosted Services
 | Service | Purpose |
 |---------|---------|
 | `TokenCleanupService<TUser>` | Immediately deletes expired tokens; deletes revoked tokens after 30 days. |
@@ -42,7 +42,7 @@ In v3.4.0, sub-options are registered as direct Singletons. When you inject `Jwt
 
 ---
 
-## 🌐 Step 5: `MapAuthEndpoints<TUser>()` — Route Registration
+## 🌐 Step 4: `MapAuthEndpoints<TUser>()` — Route Registration
 
 ### Modular Social Mapping
 The package uses a generic `MapSocialAuthEndpoints` method. It iterates through the supported providers (Google, GitHub, Facebook, Apple) and maps their routes **only if** the master toggle and the specific provider toggle are enabled. This prevents "Dead Endpoints" from appearing in your OpenAPI/Swagger documentation.
