@@ -72,10 +72,10 @@ public static class AuthMiddlewareExtensions
                 var tokens = antiforgery.GetAndStoreTokens(context);
                 if (tokens.RequestToken != null)
                 {
-                    context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions 
-                    { 
+                    context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
+                    {
                         HttpOnly = false,
-                        Secure = true,
+                        Secure = options.Cookie.Secure,
                         SameSite = SameSiteMode.Lax
                     });
                 }

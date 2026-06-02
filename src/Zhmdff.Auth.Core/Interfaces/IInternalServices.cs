@@ -21,6 +21,12 @@ public interface ITokenService<TUser> where TUser : BaseAuthUser, new()
     /// <summary>Revokes the session and returns the userId of the session owner, or null if the token was not found.</summary>
     Task<Guid?> LogoutAsync(string refreshTokenValue);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
+    /// <summary>
+    /// Issues a short-lived access-only token for an already-authenticated user.
+    /// No refresh token is issued. Intended for terminal PIN sessions and similar flows
+    /// where the caller has independently verified identity.
+    /// </summary>
+    Task<AuthResult> IssueTokenForUserAsync(TUser user, IEnumerable<Claim>? additionalClaims = null, int? expiryMinutes = null);
 }
 
 public interface IMfaService<TUser> where TUser : BaseAuthUser, new()

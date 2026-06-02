@@ -60,10 +60,10 @@ public class EnvStartupValidator
         // SuperAdmin credentials (required when CreateIfNotExists is true OR if Preset is Restricted/Solo)
         if (_options.SuperAdmin.CreateIfNotExists || _options.Preset == AuthPreset.Restricted || _options.Preset == AuthPreset.Solo)
         {
-            if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Username))
-                errors.Add("AUTH_SUPERADMIN_USERNAME is required when using Restricted/Solo presets or CreateIfNotExists=true.");
-            if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Email))
-                errors.Add("AUTH_SUPERADMIN_EMAIL is required when using Restricted/Solo presets or CreateIfNotExists=true.");
+            var hasIdentifier = !string.IsNullOrWhiteSpace(_options.SuperAdmin.Username)
+                             || !string.IsNullOrWhiteSpace(_options.SuperAdmin.Email);
+            if (!hasIdentifier)
+                errors.Add("AUTH_SUPERADMIN_USERNAME or AUTH_SUPERADMIN_EMAIL is required when using Restricted/Solo presets or CreateIfNotExists=true.");
             if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Password))
                 errors.Add("AUTH_SUPERADMIN_PASSWORD is required when using Restricted/Solo presets or CreateIfNotExists=true.");
         }

@@ -259,19 +259,22 @@ public class TokenServiceLoggingDecorator<TUser> : ITokenService<TUser> where TU
     public async Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)
     {
         var result = await _inner.EmergencyLoginAsync(emergencyKey, metadata);
-        
+
         await _auditLogger.LogAsync(
-            "EmergencyAccessUsed", 
-            result.Success, 
-            "System", 
-            null, 
-            result.ErrorMessage, 
-            null, 
-            metadata.IpAddress, 
+            "EmergencyAccessUsed",
+            result.Success,
+            "System",
+            null,
+            result.ErrorMessage,
+            null,
+            metadata.IpAddress,
             metadata.UserAgent);
 
         return result;
     }
+
+    public Task<AuthResult> IssueTokenForUserAsync(TUser user, IEnumerable<System.Security.Claims.Claim>? additionalClaims = null, int? expiryMinutes = null)
+        => _inner.IssueTokenForUserAsync(user, additionalClaims, expiryMinutes);
 }
 
 public class MfaServiceLoggingDecorator<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, new()
