@@ -57,15 +57,23 @@ public class EnvStartupValidator
         if (string.IsNullOrWhiteSpace(_options.FrontendUrl))
             errors.Add("AUTH_FRONTEND_URL is required but not set. This is used for OAuth post-login redirects, email links, and CORS defaults.");
 
-        // SuperAdmin credentials (required when CreateIfNotExists is true OR if Preset is Restricted/Solo)
-        if (_options.SuperAdmin.CreateIfNotExists || _options.Preset == AuthPreset.Restricted || _options.Preset == AuthPreset.Solo)
+        // SuperAdmin credentials required only when seeding is requested.
+        // Restricted/Solo presets with CreateIfNotExists=false is valid — the consumer supplies the superadmin
+        // through other means (e.g. cloud sync to an offline agent).
+        if (_options.SuperAdmin.CreateIfNotExists)
         {
             var hasIdentifier = !string.IsNullOrWhiteSpace(_options.SuperAdmin.Username)
                              || !string.IsNullOrWhiteSpace(_options.SuperAdmin.Email);
             if (!hasIdentifier)
-                errors.Add("AUTH_SUPERADMIN_USERNAME or AUTH_SUPERADMIN_EMAIL is required when using Restricted/Solo presets or CreateIfNotExists=true.");
+                errors.Add("AUTH_SUPERADMIN_USERNAME or AUTH_SUPERADMIN_EMAIL is required when CreateIfNotExists=true.");
             if (string.IsNullOrWhiteSpace(_options.SuperAdmin.Password))
-                errors.Add("AUTH_SUPERADMIN_PASSWORD is required when using Restricted/Solo presets or CreateIfNotExists=true.");
+                errors.Add("AUTH_SUPERADMIN_PASSWORD is required when CreateIfNotExists=true.");
+        }
+        else if (_options.Preset == AuthPreset.Restricted || _options.Preset == AuthPreset.Solo)
+        {
+            _logger.LogWarning(
+                "[EnvValidator] Preset={Preset} with CreateIfNotExists=false — ensure a SuperAdmin user exists through other means.",
+                _options.Preset);
         }
 
         // Emergency access
