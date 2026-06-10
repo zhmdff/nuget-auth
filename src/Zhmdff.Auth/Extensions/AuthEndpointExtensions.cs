@@ -369,14 +369,20 @@ public static class AuthEndpointExtensions
             _ => SameSiteMode.Lax
         };
 
-        response.Cookies.Append(options.Cookie.CookieName, token, new CookieOptions
+        var cookieOptions = new CookieOptions
         {
             HttpOnly = true,
             Secure = options.Cookie.Secure,
             SameSite = sameSiteMode,
             Expires = DateTimeOffset.UtcNow.AddDays(options.RefreshToken.ExpiryDays),
             IsEssential = true
-        });
+        };
+
+        // CHIPS — helps Safari/iOS retain cross-site refresh cookies in embedded/PWA contexts.
+        if (sameSiteMode == SameSiteMode.None)
+            cookieOptions.Extensions.Add("Partitioned");
+
+        response.Cookies.Append(options.Cookie.CookieName, token, cookieOptions);
     }
 
     private static async Task<string?> ExtractRefreshTokenAsync(HttpContext context, AuthPackageOptions options)
@@ -384,19 +390,17 @@ public static class AuthEndpointExtensions
         if (options.Cookie.UseCookies && context.Request.Cookies.TryGetValue(options.Cookie.CookieName, out var cookieToken))
             return cookieToken;
 
-        if (!options.Cookie.UseCookies)
+        try
         {
-            try
-            {
-                var body = await context.Request.ReadFromJsonAsync<RefreshRequest>();
-                return body?.RefreshToken;
-            }
-            catch (Exception ex)
-            {
-                var loggerFactory = context.RequestServices.GetService<ILoggerFactory>();
-                var logger = loggerFactory?.CreateLogger("Zhmdff.Auth.Endpoints");
-                logger?.LogTrace(ex, "Failed to extract refresh token from request body.");
-            }
+            var body = await context.Request.ReadFromJsonAsync<RefreshRequest>();
+            if (!string.IsNullOrWhiteSpace(body?.RefreshToken))
+                return body.RefreshToken;
+        }
+        catch (Exception ex)
+        {
+            var loggerFactory = context.RequestServices.GetService<ILoggerFactory>();
+            var logger = loggerFactory?.CreateLogger("Zhmdff.Auth.Endpoints");
+            logger?.LogTrace(ex, "Failed to extract refresh token from request body.");
         }
 
         return null;
