@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_type:
-        description: "Version type (none, patch, minor, major)"
+        description: 'Version type (none, patch, minor, major)'
         required: true
-        default: "patch"
+        default: 'patch'
         type: choice
         options:
           - none
@@ -26,7 +26,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: '8.0.x'
 
       - name: Versioning
         if: github.event.inputs.version_type != 'none'
@@ -35,13 +35,13 @@ jobs:
           # Extract version
           CURRENT_VERSION=$(grep -oP '(?<=<Version>).*?(?=</Version>)' $CSPROJ)
           echo "Current Version: $CURRENT_VERSION"
-
+          
           # Split into parts
           IFS='.' read -ra ADDR <<< "$CURRENT_VERSION"
           MAJOR=${ADDR[0]}
           MINOR=${ADDR[1]}
           PATCH=${ADDR[2]}
-
+          
           # Increment
           if [[ "${{ github.event.inputs.version_type }}" == "major" ]]; then
             MAJOR=$((MAJOR + 1))
@@ -53,13 +53,13 @@ jobs:
           elif [[ "${{ github.event.inputs.version_type }}" == "patch" ]]; then
             PATCH=$((PATCH + 1))
           fi
-
+          
           NEW_VERSION="$MAJOR.$MINOR.$PATCH"
           echo "New Version: $NEW_VERSION"
-
+          
           # Update file
           sed -i "s|<Version>$CURRENT_VERSION</Version>|<Version>$NEW_VERSION</Version>|g" $CSPROJ
-
+          
           # Commit
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -80,4 +80,4 @@ jobs:
         run: dotnet pack src/Zhmdff.Auth/Zhmdff.Auth.csproj -c Release --output dist
 
       - name: Push
-        run: dotnet nuget push dist/*.nupkg -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push dist/*.nupkg -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
