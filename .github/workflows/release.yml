@@ -31,18 +31,22 @@ jobs:
       - name: Versioning
         if: github.event.inputs.version_type != 'none'
         run: |
-          CSPROJ="src/Zhmdff.Auth/Zhmdff.Auth.csproj"
-          # Extract version
-          CURRENT_VERSION=$(grep -oP '(?<=<Version>).*?(?=</Version>)' $CSPROJ)
+          # All three packages release in lockstep — Zhmdff.Auth depends on the
+          # other two at the exact same version (see Zhmdff.Auth.csproj ProjectReferences).
+          CSPROJS=(
+            "src/Zhmdff.Auth/Zhmdff.Auth.csproj"
+            "src/Zhmdff.Auth.Core/Zhmdff.Auth.Core.csproj"
+            "src/Zhmdff.Auth.Infrastructure/Zhmdff.Auth.Infrastructure.csproj"
+          )
+
+          CURRENT_VERSION=$(grep -oP '(?<=<Version>).*?(?=</Version>)' "${CSPROJS[0]}")
           echo "Current Version: $CURRENT_VERSION"
-          
-          # Split into parts
+
           IFS='.' read -ra ADDR <<< "$CURRENT_VERSION"
           MAJOR=${ADDR[0]}
           MINOR=${ADDR[1]}
           PATCH=${ADDR[2]}
-          
-          # Increment
+
           if [[ "${{ github.event.inputs.version_type }}" == "major" ]]; then
             MAJOR=$((MAJOR + 1))
             MINOR=0
@@ -53,17 +57,17 @@ jobs:
           elif [[ "${{ github.event.inputs.version_type }}" == "patch" ]]; then
             PATCH=$((PATCH + 1))
           fi
-          
+
           NEW_VERSION="$MAJOR.$MINOR.$PATCH"
           echo "New Version: $NEW_VERSION"
-          
-          # Update file
-          sed -i "s|<Version>$CURRENT_VERSION</Version>|<Version>$NEW_VERSION</Version>|g" $CSPROJ
-          
-          # Commit
+
+          for CSPROJ in "${CSPROJS[@]}"; do
+            sed -i "s|<Version>$CURRENT_VERSION</Version>|<Version>$NEW_VERSION</Version>|g" "$CSPROJ"
+          done
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add $CSPROJ
+          git add "${CSPROJS[@]}"
           git commit -m "chore(release): bump version to $NEW_VERSION"
           git push
 
@@ -77,7 +81,11 @@ jobs:
         run: dotnet test --configuration Release --no-build
 
       - name: Pack
-        run: dotnet pack src/Zhmdff.Auth/Zhmdff.Auth.csproj -c Release --output dist
+        run: |
+          # Core/Infrastructure must be pushed before/with Zhmdff.Auth — it depends on them.
+          dotnet pack src/Zhmdff.Auth.Core/Zhmdff.Auth.Core.csproj -c Release --output dist
+          dotnet pack src/Zhmdff.Auth.Infrastructure/Zhmdff.Auth.Infrastructure.csproj -c Release --output dist
+          dotnet pack src/Zhmdff.Auth/Zhmdff.Auth.csproj -c Release --output dist
 
       - name: Push
         run: dotnet nuget push dist/*.nupkg -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
