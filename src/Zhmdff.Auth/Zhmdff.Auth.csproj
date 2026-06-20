@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>3.5.2</Version>
+    <Version>3.5.3</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -27,9 +27,6 @@
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-
-    <!-- Bundle sub-projects into one NuGet package -->
-    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,12 +38,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj">
-      <PrivateAssets>all</PrivateAssets>
-    </ProjectReference>
-    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj">
-      <PrivateAssets>all</PrivateAssets>
-    </ProjectReference>
+    <!--
+      Real package dependencies now (not bundled DLLs) — Core/Infrastructure are
+      independently packable and carry no AspNetCore.App dependency, so non-web
+      consumers (e.g. an Android EF Core data layer) can reference just those two
+      without pulling in this project's web-framework requirement.
+    -->
+    <ProjectReference Include="..\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" />
+    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -68,11 +67,5 @@
     <PackageReference Include="MailKit" Version="4.16.0" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />
   </ItemGroup>
-
-  <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">
-    <ItemGroup>
-      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))" />
-    </ItemGroup>
-  </Target>
 
 </Project>

@@ -4,9 +4,20 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>3.5.2</Version>
-    <Description>Infrastructure implementations for AuthPackage including EF Core, repositories, and default strategies</Description>
-    <IsPackable>false</IsPackable>
+    <PackageId>Zhmdff.Auth.Infrastructure</PackageId>
+    <Version>3.5.3</Version>
+    <Authors>Mahmud Ahmadov</Authors>
+    <Company>Zhmdff</Company>
+    <Product>Zhmdff Authentication</Product>
+    <Description>EF Core data layer, repositories, and default strategies for AuthPackage. No ASP.NET Core dependency — safe for non-web consumers (mobile, console, etc).</Description>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IsPackable>true</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>auth;authentication;jwt;efcore;data</PackageTags>
+    <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
+    <PackageOutputPath>..\..\dist</PackageOutputPath>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
   <ItemGroup>
