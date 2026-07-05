@@ -13,7 +13,16 @@ public static class AdminEndpoints
     /// Maps /admin/* endpoints. All routes require authentication.
     /// SuperAdmin bypasses permission checks automatically via IPermissionResolver.
     /// </summary>
+    /// <param name="mapPermissionListRoute">
+    /// When false, skips <c>GET /admin/permissions</c> so the host can register a richer catalog endpoint.
+    /// </param>
     public static IEndpointRouteBuilder MapAdminEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
+        where TUser : BaseAuthUser, new()
+        => endpoints.MapAdminEndpoints<TUser>(mapPermissionListRoute: true);
+
+    public static IEndpointRouteBuilder MapAdminEndpoints<TUser>(
+        this IEndpointRouteBuilder endpoints,
+        bool mapPermissionListRoute)
         where TUser : BaseAuthUser, new()
     {
         var group = endpoints.MapGroup("/admin")
@@ -137,13 +146,16 @@ public static class AdminEndpoints
 
         // ---- Permissions ----
 
-        group.MapGet("/permissions", async Task<IResult> (
-            IAdminService adminService,
-            HttpContext context) =>
+        if (mapPermissionListRoute)
         {
-            var result = await adminService.GetPermissionsAsync(context.User);
-            return ToHttpResultT(result);
-        });
+            group.MapGet("/permissions", async Task<IResult> (
+                IAdminService adminService,
+                HttpContext context) =>
+            {
+                var result = await adminService.GetPermissionsAsync(context.User);
+                return ToHttpResultT(result);
+            });
+        }
 
         group.MapPost("/permissions", async Task<IResult> (
             CreatePermissionRequest body,

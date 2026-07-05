@@ -93,7 +93,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         if (user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
         if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
-        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked" };
+        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
 
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {

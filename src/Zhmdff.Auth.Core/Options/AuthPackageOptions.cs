@@ -533,9 +533,9 @@ public record LockoutStep(int FailedAttempts, int LockoutMinutes);
 
 public class LockoutOptions
 {
-    /// <summary>Number of consecutive failed logins before the account is locked (default: 5).
+    /// <summary>Number of consecutive failed logins before the account is locked (default: 10).
     /// Hierarchical key: <c>Auth:Lockout:MaxFailedAttempts</c> | Flat/env key: <c>AUTH_LOCKOUT_MAX_ATTEMPTS</c></summary>
-    public int MaxFailedAttempts { get; set; } = 5;
+    public int MaxFailedAttempts { get; set; } = 10;
 
     /// <summary>Flat lockout duration in minutes when progressive backoff is disabled (default: 15).
     /// Hierarchical key: <c>Auth:Lockout:LockoutMinutes</c> | Flat/env key: <c>AUTH_LOCKOUT_MINUTES</c></summary>
@@ -553,9 +553,9 @@ public class LockoutOptions
     /// </summary>
     public List<LockoutStep> ProgressiveSteps { get; set; } = new()
     {
-        new(3, 1),
-        new(5, 15),
-        new(10, 60)
+        new(5, 1),
+        new(10, 15),
+        new(20, 60)
     };
 }
 

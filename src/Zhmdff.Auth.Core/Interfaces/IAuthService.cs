@@ -45,4 +45,7 @@ public class AuthResult : Result
     public IEnumerable<string>? Roles { get; set; }
     public IEnumerable<string>? Permissions { get; set; }
     public IDictionary<string, string[]>? Errors { get; set; }
+
+    /// <summary>Set when ErrorMessage is a lockout failure — lets consumers localize the message and render a countdown instead of parsing English text.</summary>
+    public DateTime? LockoutEnd { get; set; }
 }
