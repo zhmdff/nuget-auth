@@ -97,32 +97,32 @@ public class DefaultLockoutPolicyTests
     }
 
     [Fact]
-    public void GetLockoutDuration_3Attempts_Returns1Minute()
+    public void GetLockoutDuration_5Attempts_Returns1Minute()
     {
         var policy = CreatePolicy();
-        Assert.Equal(TimeSpan.FromMinutes(1), policy.GetLockoutDuration(3));
+        Assert.Equal(TimeSpan.FromMinutes(1), policy.GetLockoutDuration(5));
     }
 
     [Fact]
-    public void GetLockoutDuration_5Attempts_Returns15Minutes()
+    public void GetLockoutDuration_10Attempts_Returns15Minutes()
     {
         var policy = CreatePolicy();
-        Assert.Equal(TimeSpan.FromMinutes(15), policy.GetLockoutDuration(5));
+        Assert.Equal(TimeSpan.FromMinutes(15), policy.GetLockoutDuration(10));
     }
 
     [Fact]
-    public void GetLockoutDuration_10Attempts_Returns60Minutes()
+    public void GetLockoutDuration_20Attempts_Returns60Minutes()
     {
         var policy = CreatePolicy();
-        Assert.Equal(TimeSpan.FromMinutes(60), policy.GetLockoutDuration(10));
+        Assert.Equal(TimeSpan.FromMinutes(60), policy.GetLockoutDuration(20));
     }
 
     [Fact]
-    public void RecordFailedAttempt_Progressive_3rdAttemptLocksFor1Min()
+    public void RecordFailedAttempt_Progressive_5thAttemptLocksFor1Min()
     {
         var options = new LockoutOptions { EnableProgressiveBackoff = true };
         var policy = new DefaultLockoutPolicy(options);
-        var user = new ZhmdffAuthUser { FailedLoginAttempts = 2 };
+        var user = new ZhmdffAuthUser { FailedLoginAttempts = 4 };
 
         policy.RecordFailedAttempt(user);
 
