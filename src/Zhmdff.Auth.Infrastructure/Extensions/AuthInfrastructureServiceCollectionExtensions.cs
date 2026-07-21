@@ -60,6 +60,8 @@ public static class AuthInfrastructureServiceCollectionExtensions
         if (services.Any(s => s.ServiceType == typeof(TContext)))
             return;
 
+        AuthDbContext<TUser>.ExcludeSoftDeletedFromUniqueIndexes = options.Database.ExcludeSoftDeletedFromUniqueIndexes;
+
         services.AddDbContext<TContext>(db =>
         {
             var provider = options.Database.Provider.Trim().ToLowerInvariant();

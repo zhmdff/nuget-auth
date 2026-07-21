@@ -80,6 +80,10 @@ public class AuthPackageOptions
         var dbMigAsm = Get(config, "Auth:Database:MigrationsAssembly", "AUTH_DB_MIGRATIONS_ASSEMBLY");
         if (!string.IsNullOrEmpty(dbMigAsm)) opt.Database.MigrationsAssembly = dbMigAsm;
 
+        var dbExcludeSoftDeleted = Get(config, "Auth:Database:ExcludeSoftDeletedFromUniqueIndexes", "AUTH_DB_EXCLUDE_SOFT_DELETED_UNIQUE");
+        if (!string.IsNullOrEmpty(dbExcludeSoftDeleted) && bool.TryParse(dbExcludeSoftDeleted, out var excludeSoftDeleted))
+            opt.Database.ExcludeSoftDeletedFromUniqueIndexes = excludeSoftDeleted;
+
         // SuperAdmin
         var saUser = Get(config, "Auth:SuperAdmin:Username", "AUTH_SUPERADMIN_USERNAME");
         if (!string.IsNullOrEmpty(saUser)) opt.SuperAdmin.Username = saUser;
@@ -464,6 +468,14 @@ public class DatabaseOptions
     /// Hierarchical key: <c>Auth:Database:MigrationsAssembly</c> | Flat/env key: <c>AUTH_DB_MIGRATIONS_ASSEMBLY</c>
     /// </summary>
     public string? MigrationsAssembly { get; set; }
+
+    /// <summary>
+    /// When true (default), the unique indexes on NormalizedUserName/NormalizedEmail/NormalizedPhoneNumber
+    /// only cover non-deleted rows, so a soft-deleted user's identifiers can be reused by a new/other user.
+    /// Set false to keep identifiers permanently reserved even after soft delete.
+    /// Hierarchical key: <c>Auth:Database:ExcludeSoftDeletedFromUniqueIndexes</c> | Flat/env key: <c>AUTH_DB_EXCLUDE_SOFT_DELETED_UNIQUE</c>
+    /// </summary>
+    public bool ExcludeSoftDeletedFromUniqueIndexes { get; set; } = true;
 }
 
 public class RateLimitOptions

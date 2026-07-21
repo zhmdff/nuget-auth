@@ -4,6 +4,13 @@ namespace Zhmdff.Auth;
 
 public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
 {
+    /// <summary>
+    /// Set once at startup from <see cref="DatabaseOptions.ExcludeSoftDeletedFromUniqueIndexes"/> by
+    /// AddAuthPackageCore. Read in <see cref="OnModelCreating"/>, which EF invokes before DI-scoped
+    /// options are available to the context — a static is the simplest way to thread the setting through.
+    /// </summary>
+    public static bool ExcludeSoftDeletedFromUniqueIndexes { get; set; } = true;
+
     public AuthDbContext(DbContextOptions options) : base(options)
     {
     }
@@ -36,15 +43,27 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
 
             // PostgreSQL: NULLs are distinct in unique indexes by default (no filter needed)
             // SQL Server: needs IS NOT NULL filter to allow multiple nulls
+            // Both (when ExcludeSoftDeletedFromUniqueIndexes): exclude soft-deleted rows so a
+            // deleted user's username/email/phone can be reused
             var emailIdx = entity.HasIndex(u => u.NormalizedEmail).IsUnique();
             var usernameIdx = entity.HasIndex(u => u.NormalizedUserName).IsUnique();
             var phoneIdx = entity.HasIndex(u => u.NormalizedPhoneNumber).IsUnique();
 
-            if (!isNpgsql)
+            if (isNpgsql)
             {
-                emailIdx.HasFilter("[NormalizedEmail] IS NOT NULL");
-                usernameIdx.HasFilter("[NormalizedUserName] IS NOT NULL");
-                phoneIdx.HasFilter("[NormalizedPhoneNumber] IS NOT NULL");
+                if (ExcludeSoftDeletedFromUniqueIndexes)
+                {
+                    emailIdx.HasFilter("is_deleted = false");
+                    usernameIdx.HasFilter("is_deleted = false");
+                    phoneIdx.HasFilter("is_deleted = false");
+                }
+            }
+            else
+            {
+                var deletedClause = ExcludeSoftDeletedFromUniqueIndexes ? " AND [IsDeleted] = 0" : "";
+                emailIdx.HasFilter($"[NormalizedEmail] IS NOT NULL{deletedClause}");
+                usernameIdx.HasFilter($"[NormalizedUserName] IS NOT NULL{deletedClause}");
+                phoneIdx.HasFilter($"[NormalizedPhoneNumber] IS NOT NULL{deletedClause}");
             }
 
             entity.HasMany(u => u.SocialAccounts)
