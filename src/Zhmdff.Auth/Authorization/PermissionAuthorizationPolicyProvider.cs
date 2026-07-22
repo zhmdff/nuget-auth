@@ -6,7 +6,10 @@ namespace Zhmdff.Auth;
 /// <summary>
 /// Resolves authorization policies named "permission:&lt;name&gt;" at runtime by building
 /// a policy that requires the authenticated user to hold a JWT claim of type "permission"
-/// with the specified value. All other policy names fall through to the default provider.
+/// with the specified value, or hold the SuperAdmin role (which intentionally carries no
+/// permission claims — see <see cref="DefaultPermissionResolver.GetPermissionsAsync"/> —
+/// and instead bypasses permission checks by role). All other policy names fall through to
+/// the default provider.
 /// </summary>
 public class PermissionAuthorizationPolicyProvider : IAuthorizationPolicyProvider
 {
@@ -24,7 +27,9 @@ public class PermissionAuthorizationPolicyProvider : IAuthorizationPolicyProvide
             var permission = policyName[PolicyPrefix.Length..];
             var policy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .RequireClaim("permission", permission)
+                .RequireAssertion(ctx =>
+                    ctx.User.IsInRole(SuperAdminOptions.RoleName) ||
+                    ctx.User.HasClaim(c => c.Type == "permission" && string.Equals(c.Value, permission, StringComparison.OrdinalIgnoreCase)))
                 .Build();
             return Task.FromResult<AuthorizationPolicy?>(policy);
         }
