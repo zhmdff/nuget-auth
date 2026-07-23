@@ -8,6 +8,15 @@ public class PasswordValidatorTests
     private static PasswordOptions DefaultOptions() => new()
     {
         MinLength = 8,
+        RequireUppercase = false,
+        RequireLowercase = false,
+        RequireDigit = false,
+        RequireSpecialChar = false
+    };
+
+    private static PasswordOptions StrictOptions() => new()
+    {
+        MinLength = 8,
         RequireUppercase = true,
         RequireLowercase = true,
         RequireDigit = true,
@@ -17,7 +26,7 @@ public class PasswordValidatorTests
     [Fact]
     public void Validate_ValidPassword_ReturnsNull()
     {
-        var result = PasswordValidator.Validate("StrongPass1", DefaultOptions());
+        var result = PasswordValidator.Validate("password", DefaultOptions());
         Assert.Null(result);
     }
 
@@ -40,7 +49,7 @@ public class PasswordValidatorTests
     [Fact]
     public void Validate_NoUppercase_ReturnsError()
     {
-        var result = PasswordValidator.Validate("lowercase1", DefaultOptions());
+        var result = PasswordValidator.Validate("lowercase1", StrictOptions());
         Assert.NotNull(result);
         Assert.Contains("uppercase", result, StringComparison.OrdinalIgnoreCase);
     }
@@ -48,7 +57,7 @@ public class PasswordValidatorTests
     [Fact]
     public void Validate_NoLowercase_ReturnsError()
     {
-        var result = PasswordValidator.Validate("UPPERCASE1", DefaultOptions());
+        var result = PasswordValidator.Validate("UPPERCASE1", StrictOptions());
         Assert.NotNull(result);
         Assert.Contains("lowercase", result, StringComparison.OrdinalIgnoreCase);
     }
@@ -56,7 +65,7 @@ public class PasswordValidatorTests
     [Fact]
     public void Validate_NoDigit_ReturnsError()
     {
-        var result = PasswordValidator.Validate("NoDigitsHere", DefaultOptions());
+        var result = PasswordValidator.Validate("NoDigitsHere", StrictOptions());
         Assert.NotNull(result);
         Assert.Contains("digit", result, StringComparison.OrdinalIgnoreCase);
     }
@@ -64,7 +73,7 @@ public class PasswordValidatorTests
     [Fact]
     public void Validate_SpecialCharRequired_NoSpecialChar_ReturnsError()
     {
-        var options = DefaultOptions();
+        var options = StrictOptions();
         options.RequireSpecialChar = true;
 
         var result = PasswordValidator.Validate("StrongPass1", options);
@@ -75,7 +84,7 @@ public class PasswordValidatorTests
     [Fact]
     public void Validate_SpecialCharRequired_HasSpecialChar_ReturnsNull()
     {
-        var options = DefaultOptions();
+        var options = StrictOptions();
         options.RequireSpecialChar = true;
 
         var result = PasswordValidator.Validate("StrongPass1!", options);

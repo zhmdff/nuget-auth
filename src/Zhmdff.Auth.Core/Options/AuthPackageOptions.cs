@@ -625,21 +625,21 @@ public class PasswordOptions
     /// Hierarchical key: <c>Auth:Password:MinLength</c> | Flat/env key: <c>AUTH_PASSWORD_MIN_LENGTH</c></summary>
     public int MinLength { get; set; } = 8;
 
-    /// <summary>Require at least one uppercase letter (default: true).
+    /// <summary>Require at least one uppercase letter (default: false).
     /// Hierarchical key: <c>Auth:Password:RequireUppercase</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_UPPERCASE</c></summary>
-    public bool RequireUppercase { get; set; } = true;
+    public bool RequireUppercase { get; set; } = false;
 
-    /// <summary>Require at least one lowercase letter (default: true).
+    /// <summary>Require at least one lowercase letter (default: false).
     /// Hierarchical key: <c>Auth:Password:RequireLowercase</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_LOWERCASE</c></summary>
-    public bool RequireLowercase { get; set; } = true;
+    public bool RequireLowercase { get; set; } = false;
 
     /// <summary>BCrypt work factor controlling hash cost (default: 11). Higher = slower but more secure. Range: 10–14 recommended.
     /// Hierarchical key: <c>Auth:Password:BcryptWorkFactor</c> | Flat/env key: <c>AUTH_BCRYPT_WORK_FACTOR</c></summary>
     public int BcryptWorkFactor { get; set; } = 11;
 
-    /// <summary>Require at least one digit (default: true).
+    /// <summary>Require at least one digit (default: false).
     /// Hierarchical key: <c>Auth:Password:RequireDigit</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_DIGIT</c></summary>
-    public bool RequireDigit { get; set; } = true;
+    public bool RequireDigit { get; set; } = false;
 
     /// <summary>Require at least one special character (default: false).
     /// Hierarchical key: <c>Auth:Password:RequireSpecialChar</c> | Flat/env key: <c>AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR</c></summary>
