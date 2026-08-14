@@ -94,6 +94,21 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         var hash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
         var token = await _tokenRepository.GetByHashAsync(hash);
 
+        // A duplicate/retried refresh call can still carry the token we just rotated
+        // out (client queued a request while the server was briefly unreachable, e.g.
+        // an agent restart). Within the grace window, follow the chain to the current
+        // tip instead of treating it as a stolen-token reuse.
+        if (token is { IsRevoked: true } revoked
+            && _refreshTokenOptions.ReuseGraceSeconds > 0
+            && revoked.RevokedAt is { } revokedAt
+            && DateTime.UtcNow - revokedAt <= TimeSpan.FromSeconds(_refreshTokenOptions.ReuseGraceSeconds)
+            && !string.IsNullOrEmpty(revoked.ReplacedByTokenHash))
+        {
+            var child = await _tokenRepository.GetByHashAsync(revoked.ReplacedByTokenHash);
+            if (child is not null && !child.IsRevoked && child.ExpiresAt > DateTime.UtcNow)
+                token = child;
+        }
+
         if (token == null || token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow)
         {
             if (token != null && (token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow))
@@ -112,12 +127,13 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
 
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid session." };
 
+        var newRefreshTokenValue = _tokenGenerator.GenerateRefreshToken();
+        var newRefreshTokenHash = _tokenGenerator.HashRefreshToken(newRefreshTokenValue);
+
         token.IsRevoked = true;
         token.RevokedAt = DateTime.UtcNow;
         token.ReplacedByToken = "ROTATED";
-
-        var newRefreshTokenValue = _tokenGenerator.GenerateRefreshToken();
-        var newRefreshTokenHash = _tokenGenerator.HashRefreshToken(newRefreshTokenValue);
+        token.ReplacedByTokenHash = newRefreshTokenHash;
 
         var newRefreshToken = new RefreshToken
         {

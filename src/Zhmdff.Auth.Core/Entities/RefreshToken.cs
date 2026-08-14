@@ -18,6 +18,12 @@ public class RefreshToken
     [MaxLength(500)]
     public string? ReplacedByToken { get; set; }
 
+    /// <summary>Hash of the token this row was rotated into — lets a reuse within the
+    /// grace window resolve to the current tip of the chain instead of being treated
+    /// as a stolen-token breach. Null for non-rotation revokes (logout, bulk revoke).</summary>
+    [MaxLength(500)]
+    public string? ReplacedByTokenHash { get; set; }
+
     public DateTime ExpiresAt { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -70,6 +70,10 @@ public class AuthPackageOptions
         Get(config, "Auth:RefreshToken:TokenCleanupIntervalHours", "AUTH_TOKEN_CLEANUP_INTERVAL_HOURS"),
         out var cleanupHours)) opt.RefreshToken.TokenCleanupIntervalHours = cleanupHours;
 
+        if (int.TryParse(
+        Get(config, "Auth:RefreshToken:ReuseGraceSeconds", "AUTH_REFRESH_TOKEN_REUSE_GRACE_SECONDS"),
+        out var reuseGrace)) opt.RefreshToken.ReuseGraceSeconds = reuseGrace;
+
         // Database
         var dbProvider = Get(config, "Auth:Database:Provider", "AUTH_DB_PROVIDER");
         if (!string.IsNullOrEmpty(dbProvider)) opt.Database.Provider = dbProvider;
@@ -539,6 +543,15 @@ public class RefreshTokenOptions
     /// Hierarchical key: <c>Auth:RefreshToken:TokenCleanupIntervalHours</c> | Flat/env key: <c>AUTH_TOKEN_CLEANUP_INTERVAL_HOURS</c>
     /// </summary>
     public int TokenCleanupIntervalHours { get; set; } = 24;
+
+    /// <summary>Reusing a just-rotated-out refresh token within this many seconds of its
+    /// rotation is tolerated as a benign duplicate/retry (e.g. a client that queued a
+    /// refresh call while the server was briefly unreachable) instead of triggering
+    /// theft-detection family revocation. Set to 0 to disable and restore strict
+    /// single-use semantics.
+    /// Hierarchical key: <c>Auth:RefreshToken:ReuseGraceSeconds</c> | Flat/env key: <c>AUTH_REFRESH_TOKEN_REUSE_GRACE_SECONDS</c>
+    /// </summary>
+    public int ReuseGraceSeconds { get; set; } = 15;
 }
 
 public record LockoutStep(int FailedAttempts, int LockoutMinutes);
