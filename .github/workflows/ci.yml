@@ -66,3 +66,28 @@ jobs:
           name: nuget-package
           path: ./nupkgs/*.nupkg
           retention-days: 14
+
+  cleanup:
+    runs-on: ubuntu-latest
+    needs: pack
+    if: success()
+    permissions:
+      actions: write
+    steps:
+      - name: Delete artifacts older than 7 days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          CUTOFF=$(date -u -d "-7 days" +%Y-%m-%dT%H:%M:%SZ)
+          PAGE=1
+          while :; do
+            RESP=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100&page=${PAGE}")
+            COUNT=$(echo "$RESP" | jq '.artifacts | length')
+            [[ "$COUNT" -eq 0 ]] && break
+            echo "$RESP" | jq -r --arg cutoff "$CUTOFF" '.artifacts[] | select(.created_at < $cutoff) | .id' | while read -r id; do
+              echo "Deleting artifact $id"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${id}" || true
+            done
+            PAGE=$((PAGE + 1))
+          done
