@@ -119,6 +119,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             
             await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnLoginFailureAsync(request.Identifier, "Invalid password");
+
+            if (_lockoutPolicy.IsLockedOut(user))
+                return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
 
