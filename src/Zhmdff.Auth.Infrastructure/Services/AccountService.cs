@@ -129,7 +129,13 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         _lockoutPolicy.ResetAttempts(user);
         if (user.TwoFactorEnabled) return new AuthResult { Success = true, RequiresTwoFactor = true, User = UserDto.FromUser(user, null) };
 
-        return await _tokenService.ProcessLoginAsync(user, metadata, "Login");
+        var loginResult = await _tokenService.ProcessLoginAsync(user, metadata, "Login");
+        if (loginResult.Success && request.RememberDevice && _options.DeviceTrust.Enabled)
+        {
+            var deviceResult = await _tokenService.IssueDeviceTrustTokenAsync(user, metadata);
+            if (deviceResult.Success) loginResult.DeviceToken = deviceResult.DeviceToken;
+        }
+        return loginResult;
     }
 
     public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
@@ -297,6 +303,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         await AddToPasswordHistoryAsync(userId, user.PasswordHash);
 
         await _unitOfWork.SaveChangesAsync();
+        await _tokenService.RevokeAllDeviceTrustTokensAsync(userId);
         await _eventHandler.OnPasswordChangedAsync(user);
         return new AuthResult { Success = true };
     }

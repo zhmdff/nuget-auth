@@ -50,7 +50,9 @@ public record LoginRequest(
     [property: Required(ErrorMessage = "Password is required.")]
     [property: MinLength(1, ErrorMessage = "Password cannot be empty.")]
     [property: MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
-    string Password);
+    string Password,
+
+    bool RememberDevice = false);
 
 public record RefreshRequest(string RefreshToken);
 
