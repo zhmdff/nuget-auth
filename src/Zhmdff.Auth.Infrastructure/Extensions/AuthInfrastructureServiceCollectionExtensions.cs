@@ -32,6 +32,7 @@ public static class AuthInfrastructureServiceCollectionExtensions
         services.AddSingleton(options.Password);
         services.AddSingleton(options.Register);
         services.AddSingleton(options.RefreshToken);
+        services.AddSingleton(options.DeviceTrust);
         services.AddSingleton(options.PasswordReset);
         services.AddSingleton(options.SuperAdmin);
         services.AddSingleton(options.EmergencyAccess);

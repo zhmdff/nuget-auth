@@ -111,4 +111,31 @@ public class AuthPackageOptionsTests
         var opts = new AuditOptions();
         Assert.Equal(5, opts.FlushIntervalSeconds);
     }
+
+    [Fact]
+    public void DeviceTrustOptions_BindsFromHierarchicalConfig()
+    {
+        var opts = new AuthPackageOptions();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Auth:DeviceTrust:Enabled"] = "true",
+                ["Auth:DeviceTrust:ExpiryDays"] = "45"
+            })
+            .Build();
+
+        AuthPackageOptions.BindFromEnvironment(opts, config);
+
+        Assert.True(opts.DeviceTrust.Enabled);
+        Assert.Equal(45, opts.DeviceTrust.ExpiryDays);
+    }
+
+    [Fact]
+    public void DeviceTrustOptions_DefaultsToDisabledWith90DayExpiry()
+    {
+        var opts = new AuthPackageOptions();
+
+        Assert.False(opts.DeviceTrust.Enabled);
+        Assert.Equal(90, opts.DeviceTrust.ExpiryDays);
+    }
 }

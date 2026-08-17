@@ -74,6 +74,15 @@ public class AuthPackageOptions
         Get(config, "Auth:RefreshToken:ReuseGraceSeconds", "AUTH_REFRESH_TOKEN_REUSE_GRACE_SECONDS"),
         out var reuseGrace)) opt.RefreshToken.ReuseGraceSeconds = reuseGrace;
 
+        // Device Trust
+        var deviceTrustEnabled = Get(config, "Auth:DeviceTrust:Enabled", "AUTH_DEVICE_TRUST_ENABLED");
+        if (!string.IsNullOrEmpty(deviceTrustEnabled) && bool.TryParse(deviceTrustEnabled, out var dtEnabled))
+            opt.DeviceTrust.Enabled = dtEnabled;
+
+        if (int.TryParse(
+        Get(config, "Auth:DeviceTrust:ExpiryDays", "AUTH_DEVICE_TRUST_EXPIRY_DAYS"),
+        out var dtExpiryDays)) opt.DeviceTrust.ExpiryDays = dtExpiryDays;
+
         // Database
         var dbProvider = Get(config, "Auth:Database:Provider", "AUTH_DB_PROVIDER");
         if (!string.IsNullOrEmpty(dbProvider)) opt.Database.Provider = dbProvider;
@@ -401,6 +410,7 @@ public class AuthPackageOptions
     public AuthPreset Preset { get; set; } = AuthPreset.Public;
     public JwtOptions Jwt { get; set; } = new();
     public RefreshTokenOptions RefreshToken { get; set; } = new();
+    public DeviceTrustOptions DeviceTrust { get; set; } = new();
     public RegisterOptions Register { get; set; } = new();
     public LockoutOptions Lockout { get; set; } = new();
     public AuditOptions Audit { get; set; } = new();
@@ -552,6 +562,22 @@ public class RefreshTokenOptions
     /// Hierarchical key: <c>Auth:RefreshToken:ReuseGraceSeconds</c> | Flat/env key: <c>AUTH_REFRESH_TOKEN_REUSE_GRACE_SECONDS</c>
     /// </summary>
     public int ReuseGraceSeconds { get; set; } = 15;
+}
+
+public class DeviceTrustOptions
+{
+    /// <summary>
+    /// Enables the "remember this device" feature (a device trust token that survives normal
+    /// logout, unlike the session refresh token). Default: false — opt-in per consumer.
+    /// Hierarchical key: <c>Auth:DeviceTrust:Enabled</c> | Flat/env key: <c>AUTH_DEVICE_TRUST_ENABLED</c>
+    /// </summary>
+    public bool Enabled { get; set; } = false;
+
+    /// <summary>
+    /// Device trust token lifetime in days (default: 90).
+    /// Hierarchical key: <c>Auth:DeviceTrust:ExpiryDays</c> | Flat/env key: <c>AUTH_DEVICE_TRUST_EXPIRY_DAYS</c>
+    /// </summary>
+    public int ExpiryDays { get; set; } = 90;
 }
 
 public record LockoutStep(int FailedAttempts, int LockoutMinutes);
