@@ -16,6 +16,7 @@ public class AuthServiceResetPasswordTests : IDisposable
     private readonly Mock<IPasswordResetOtpRepository> _otpRepo = new();
     private readonly Mock<IPasswordHasher> _passHash = new();
     private readonly Mock<IAuthEventHandler> _events = new();
+    private readonly Mock<ITokenService<TestUser>> _tokenService = new();
     private readonly AuthDbContext<TestUser> _context;
     private readonly IOptions<AuthPackageOptions> _options;
     private readonly string _dbPath;
@@ -69,7 +70,8 @@ public class AuthServiceResetPasswordTests : IDisposable
         return new ResetService<TestUser>(
             deps,
             Enumerable.Empty<IMailSender>(),
-            new Mock<ILogger<ResetService<TestUser>>>().Object);
+            new Mock<ILogger<ResetService<TestUser>>>().Object,
+            _tokenService.Object);
     }
 
     [Fact]
@@ -114,6 +116,7 @@ public class AuthServiceResetPasswordTests : IDisposable
 
         _userRepo.Verify(r => r.UpdateAsync(user), Times.Once);
         _events.Verify(e => e.OnPasswordChangedAsync(user), Times.Once);
+        _tokenService.Verify(t => t.RevokeAllDeviceTrustTokensAsync(user.Id), Times.Once);
     }
 
     [Fact]

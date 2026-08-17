@@ -55,7 +55,8 @@ public class AuthServiceForgotPasswordTests
         return new ResetService<TestUser>(
             deps,
             new[] { _mail.Object },
-            new Mock<ILogger<ResetService<TestUser>>>().Object);
+            new Mock<ILogger<ResetService<TestUser>>>().Object,
+            new Mock<ITokenService<TestUser>>().Object);
     }
 
     [Fact]

@@ -12,16 +12,19 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
     private readonly IPasswordResetOtpRepository _otpRepository;
     private readonly IMailSender _mailSender;
     private readonly PasswordResetOptions _resetOptions;
+    private readonly ITokenService<TUser> _tokenService;
 
     public ResetService(
         AuthServiceDependencies<TUser> deps,
         IEnumerable<IMailSender> mailSenders,
-        ILogger<ResetService<TUser>> logger) : base(deps, logger)
+        ILogger<ResetService<TUser>> logger,
+        ITokenService<TUser> tokenService) : base(deps, logger)
     {
         _refreshTokenRepository = deps.RefreshTokenRepository;
         _otpRepository = deps.OtpRepository;
         _mailSender = mailSenders.FirstOrDefault()!;
         _resetOptions = _options.PasswordReset;
+        _tokenService = tokenService;
     }
 
     public async Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata)
@@ -153,6 +156,7 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
             await AddToPasswordHistoryAsync(user.Id, user.PasswordHash);
 
             await _refreshTokenRepository.RevokeAllForUserAsync(user.Id, "PASSWORD_RESET");
+            await _tokenService.RevokeAllDeviceTrustTokensAsync(user.Id);
             await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnPasswordChangedAsync(user);
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
