@@ -272,7 +272,7 @@ public static class AuthEndpointExtensions
         if (opt.Value.Cookie.UseCookies)
         {
             context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
-            context.Response.Cookies.Delete(opt.Value.Cookie.CookieName);
+            DeleteRefreshTokenCookie(context.Response, opt.Value);
         }
 
         if (!string.IsNullOrEmpty(refreshToken)) await authService.LogoutAsync(refreshToken);
@@ -412,6 +412,34 @@ public static class AuthEndpointExtensions
             cookieOptions.Extensions.Add("Partitioned");
 
         response.Cookies.Append(options.Cookie.CookieName, token, cookieOptions);
+    }
+
+    // Delete must be issued with the same Secure/SameSite/Partitioned attributes the cookie
+    // was set with — a Delete() with default (unspecified) attributes writes into a different
+    // cookie jar (esp. Partitioned/CHIPS cookies in browsers) and silently fails to remove the
+    // original, leaving the refresh cookie alive after "logout" on web/PC clients.
+    private static void DeleteRefreshTokenCookie(HttpResponse response, AuthPackageOptions options)
+    {
+        var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch
+        {
+            "strict" => SameSiteMode.Strict,
+            "lax" => SameSiteMode.Lax,
+            "none" => SameSiteMode.None,
+            _ => SameSiteMode.Lax
+        };
+
+        var cookieOptions = new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = options.Cookie.Secure,
+            SameSite = sameSiteMode,
+            Expires = DateTimeOffset.UnixEpoch,
+        };
+
+        if (sameSiteMode == SameSiteMode.None)
+            cookieOptions.Extensions.Add("Partitioned");
+
+        response.Cookies.Delete(options.Cookie.CookieName, cookieOptions);
     }
 
     private static async Task<string?> ExtractRefreshTokenAsync(HttpContext context, AuthPackageOptions options)
