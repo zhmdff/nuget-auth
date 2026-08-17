@@ -27,6 +27,7 @@ public static class AuthEndpointExtensions
         var authGroup = endpoints.MapGroup("/auth").RequireAuthorization();
 
         MapIdentityEndpoints<TUser>(group);
+        MapDeviceTrustEndpoints<TUser>(group, options);
         MapPasswordManagementEndpoints<TUser>(group, authGroup, options);
         MapMfaEndpoints<TUser>(group, authGroup);
         MapSocialAuthEndpoints<TUser>(group, options);
@@ -42,6 +43,34 @@ public static class AuthEndpointExtensions
         group.MapPost("/refresh", HandleRefresh<TUser>);
         group.MapPost("/logout", HandleLogout<TUser>);
         group.MapPost("/confirm-link", HandleConfirmSocialLink<TUser>);
+    }
+
+    private static void MapDeviceTrustEndpoints<TUser>(IEndpointRouteBuilder group, AuthPackageOptions options)
+        where TUser : BaseAuthUser, new()
+    {
+        if (!options.DeviceTrust.Enabled) return;
+
+        group.MapPost("/device/login", HandleDeviceLogin<TUser>);
+        group.MapPost("/device/forget", HandleDeviceForget<TUser>);
+    }
+
+    private static async Task<IResult> HandleDeviceLogin<TUser>(DeviceTokenRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        var result = await authService.RedeemDeviceTrustTokenAsync(request.DeviceToken, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HandleDeviceForget<TUser>(DeviceTokenRequest request, IAuthService<TUser> authService)
+        where TUser : BaseAuthUser, new()
+    {
+        await authService.ForgetDeviceTrustTokenAsync(request.DeviceToken);
+        return Results.Ok();
     }
 
     private static void MapPasswordManagementEndpoints<TUser>(IEndpointRouteBuilder group, IEndpointRouteBuilder authGroup, AuthPackageOptions options)

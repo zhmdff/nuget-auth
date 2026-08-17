@@ -56,6 +56,10 @@ public record LoginRequest(
 
 public record RefreshRequest(string RefreshToken);
 
+public record DeviceTokenRequest(
+    [property: Required(ErrorMessage = "DeviceToken is required.")]
+    string DeviceToken);
+
 public record ChangePasswordRequest(
     [property: Required(ErrorMessage = "Current password is required.")]
     string CurrentPassword,

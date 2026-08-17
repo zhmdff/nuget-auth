@@ -65,4 +65,10 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
 
     public Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
         => _inner.UpdateProfileAsync(userId, request, metadata);
+
+    public Task<AuthResult> RedeemDeviceTrustTokenAsync(string deviceToken, RequestMetadata metadata)
+        => _inner.RedeemDeviceTrustTokenAsync(deviceToken, metadata);
+
+    public Task ForgetDeviceTrustTokenAsync(string deviceToken)
+        => _inner.ForgetDeviceTrustTokenAsync(deviceToken);
 }

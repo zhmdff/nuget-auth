@@ -24,6 +24,8 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
     Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
     Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata);
+    Task<AuthResult> RedeemDeviceTrustTokenAsync(string deviceToken, RequestMetadata metadata);
+    Task ForgetDeviceTrustTokenAsync(string deviceToken);
 }
 
 public class TwoFactorSetupResult : Result

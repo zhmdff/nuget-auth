@@ -69,4 +69,10 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
     public Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)
         => _tokenService.EmergencyLoginAsync(emergencyKey, metadata);
+
+    public Task<AuthResult> RedeemDeviceTrustTokenAsync(string deviceToken, RequestMetadata metadata)
+        => _tokenService.RedeemDeviceTrustTokenAsync(deviceToken, metadata);
+
+    public Task ForgetDeviceTrustTokenAsync(string deviceToken)
+        => _tokenService.ForgetDeviceTrustTokenAsync(deviceToken);
 }
