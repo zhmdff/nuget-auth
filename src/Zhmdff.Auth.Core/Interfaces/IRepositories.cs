@@ -29,6 +29,14 @@ public interface IRefreshTokenRepository
     Task<int> DeleteExpiredChunkedAsync(DateTime before, int chunkSize);
 }
 
+public interface IDeviceTrustTokenRepository
+{
+    Task<DeviceTrustToken?> GetByHashAsync(string tokenHash);
+    Task<DeviceTrustToken> CreateAsync(DeviceTrustToken token);
+    Task RevokeAsync(Guid id);
+    Task RevokeAllForUserAsync(Guid userId);
+}
+
 public interface IAuditLogRepository
 {
     Task<AuditLog> CreateAsync(AuditLog log);

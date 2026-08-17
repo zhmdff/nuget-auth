@@ -105,6 +105,7 @@ public static class AuthInfrastructureServiceCollectionExtensions
         services.TryAddScoped<IPermissionRepository, PermissionRepository<TUser>>();
         services.TryAddScoped<IPasswordResetOtpRepository, PasswordResetOtpRepository<TUser>>();
         services.TryAddScoped<IPasswordHistoryRepository, PasswordHistoryRepository<TUser>>();
+        services.TryAddScoped<IDeviceTrustTokenRepository, DeviceTrustTokenRepository<TUser>>();
     }
 
     private static void AddAuthServicesCore<TUser>(this IServiceCollection services, AuthPackageOptions options)

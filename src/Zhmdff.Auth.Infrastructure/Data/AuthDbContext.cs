@@ -29,6 +29,7 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
     public virtual DbSet<UserRole> UserRoles { get; set; } = null!;
     public virtual DbSet<PasswordResetOtp> PasswordResetOtps { get; set; } = null!;
     public virtual DbSet<PasswordHistory> PasswordHistories { get; set; } = null!;
+    public virtual DbSet<DeviceTrustToken> DeviceTrustTokens { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,6 +99,19 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
             entity.HasKey(t => t.Id);
             entity.HasIndex(t => t.TokenHash).IsUnique();
             entity.HasIndex(t => t.TokenFamily);
+        });
+
+        // DeviceTrustToken
+        modelBuilder.Entity<DeviceTrustToken>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.HasIndex(t => t.TokenHash).IsUnique();
+            entity.HasIndex(t => t.UserId);
+
+            entity.HasOne<TUser>()
+                  .WithMany()
+                  .HasForeignKey(t => t.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
         // AuditLog
