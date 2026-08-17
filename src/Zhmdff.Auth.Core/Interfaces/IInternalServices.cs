@@ -27,6 +27,16 @@ public interface ITokenService<TUser> where TUser : BaseAuthUser, new()
     /// where the caller has independently verified identity.
     /// </summary>
     Task<AuthResult> IssueTokenForUserAsync(TUser user, IEnumerable<Claim>? additionalClaims = null, int? expiryMinutes = null);
+    /// <summary>Issues a new device trust token for an already-authenticated user (called after a
+    /// successful login with RememberDevice=true). Survives normal logout; revoked by password change.</summary>
+    Task<AuthResult> IssueDeviceTrustTokenAsync(TUser user, RequestMetadata metadata);
+    /// <summary>Redeems a device trust token for a fresh full login (new access token + new session
+    /// refresh token), rotating the device trust token itself in the process.</summary>
+    Task<AuthResult> RedeemDeviceTrustTokenAsync(string tokenValue, RequestMetadata metadata);
+    /// <summary>Revokes a single device trust token (explicit "forget this device"). No-op if already gone.</summary>
+    Task ForgetDeviceTrustTokenAsync(string tokenValue);
+    /// <summary>Revokes every device trust token for a user — called on password change/reset.</summary>
+    Task RevokeAllDeviceTrustTokensAsync(Guid userId);
 }
 
 public interface IMfaService<TUser> where TUser : BaseAuthUser, new()

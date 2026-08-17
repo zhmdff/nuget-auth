@@ -275,6 +275,46 @@ public class TokenServiceLoggingDecorator<TUser> : ITokenService<TUser> where TU
 
     public Task<AuthResult> IssueTokenForUserAsync(TUser user, IEnumerable<System.Security.Claims.Claim>? additionalClaims = null, int? expiryMinutes = null)
         => _inner.IssueTokenForUserAsync(user, additionalClaims, expiryMinutes);
+
+    public async Task<AuthResult> IssueDeviceTrustTokenAsync(TUser user, RequestMetadata metadata)
+    {
+        var result = await _inner.IssueDeviceTrustTokenAsync(user, metadata);
+
+        await _auditLogger.LogAsync(
+            "DeviceTrustIssued",
+            result.Success,
+            "User",
+            user.Id.ToString(),
+            result.ErrorMessage,
+            user.Id,
+            metadata.IpAddress,
+            metadata.UserAgent);
+
+        return result;
+    }
+
+    public async Task<AuthResult> RedeemDeviceTrustTokenAsync(string tokenValue, RequestMetadata metadata)
+    {
+        var result = await _inner.RedeemDeviceTrustTokenAsync(tokenValue, metadata);
+
+        await _auditLogger.LogAsync(
+            "DeviceLogin",
+            result.Success,
+            "User",
+            result.User?.Id.ToString(),
+            result.ErrorMessage,
+            result.User?.Id,
+            metadata.IpAddress,
+            metadata.UserAgent);
+
+        return result;
+    }
+
+    public Task ForgetDeviceTrustTokenAsync(string tokenValue)
+        => _inner.ForgetDeviceTrustTokenAsync(tokenValue);
+
+    public Task RevokeAllDeviceTrustTokensAsync(Guid userId)
+        => _inner.RevokeAllDeviceTrustTokensAsync(userId);
 }
 
 public class MfaServiceLoggingDecorator<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, new()

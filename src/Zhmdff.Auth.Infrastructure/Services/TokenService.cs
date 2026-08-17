@@ -22,6 +22,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
     private readonly RoleOptions _roleOptions;
     private readonly AuthPackageOptions _options;
     private readonly IDistributedCache _cache;
+    private readonly IDeviceTrustTokenRepository _deviceTrustTokenRepository;
+    private readonly DeviceTrustOptions _deviceTrustOptions;
 
     private sealed record PermissionCacheEntry(List<string> Roles, List<string> Permissions);
     private readonly ILogger<TokenService<TUser>> _logger;
@@ -30,7 +32,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         AuthServiceDependencies<TUser> deps,
         IUserClaimsEnricher claimsEnricher,
         IDistributedCache cache,
-        ILogger<TokenService<TUser>> logger)
+        ILogger<TokenService<TUser>> logger,
+        IDeviceTrustTokenRepository deviceTrustTokenRepository)
     {
         _userRepository = deps.UserRepository;
         _tokenRepository = deps.RefreshTokenRepository;
@@ -47,6 +50,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         _roleOptions = _options.Role;
         _cache = cache;
         _logger = logger;
+        _deviceTrustTokenRepository = deviceTrustTokenRepository;
+        _deviceTrustOptions = _options.DeviceTrust;
     }
 
     public async Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType)
@@ -179,6 +184,83 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
             return userId;
         }
         return null;
+    }
+
+    public async Task<AuthResult> IssueDeviceTrustTokenAsync(TUser user, RequestMetadata metadata)
+    {
+        var tokenValue = _tokenGenerator.GenerateRefreshToken();
+        var tokenHash = _tokenGenerator.HashRefreshToken(tokenValue);
+
+        var deviceToken = new DeviceTrustToken
+        {
+            UserId = user.Id,
+            TokenHash = tokenHash,
+            ExpiresAt = DateTime.UtcNow.AddDays(_deviceTrustOptions.ExpiryDays),
+            IpAddress = metadata.IpAddress,
+            UserAgent = metadata.UserAgent
+        };
+
+        await _deviceTrustTokenRepository.CreateAsync(deviceToken);
+        await _unitOfWork.SaveChangesAsync();
+
+        return new AuthResult { Success = true, DeviceToken = tokenValue };
+    }
+
+    public async Task<AuthResult> RedeemDeviceTrustTokenAsync(string tokenValue, RequestMetadata metadata)
+    {
+        var hash = _tokenGenerator.HashRefreshToken(tokenValue);
+        var token = await _deviceTrustTokenRepository.GetByHashAsync(hash);
+
+        if (token == null || token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow)
+            return new AuthResult { Success = false, ErrorMessage = "Invalid device token" };
+
+        var user = await _userRepository.GetByIdAsync(token.UserId);
+        if (user == null || user.IsDeleted || !user.IsActive)
+            return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
+
+        await _deviceTrustTokenRepository.RevokeAsync(token.Id);
+        // RevokeAsync writes via ExecuteUpdateAsync, which bypasses the change tracker — if `token`
+        // is a tracked entity (e.g. a long-lived context reused across calls), a later GetByHashAsync
+        // on this same context would return this same stale (still-unrevoked) tracked instance via
+        // identity resolution. Mirror the DB write onto the tracked instance so reuse is rejected.
+        token.IsRevoked = true;
+        token.RevokedAt = DateTime.UtcNow;
+
+        var newTokenValue = _tokenGenerator.GenerateRefreshToken();
+        var newTokenHash = _tokenGenerator.HashRefreshToken(newTokenValue);
+        await _deviceTrustTokenRepository.CreateAsync(new DeviceTrustToken
+        {
+            UserId = user.Id,
+            TokenHash = newTokenHash,
+            ExpiresAt = DateTime.UtcNow.AddDays(_deviceTrustOptions.ExpiryDays),
+            IpAddress = metadata.IpAddress,
+            UserAgent = metadata.UserAgent
+        });
+        await _unitOfWork.SaveChangesAsync();
+
+        var loginResult = await ProcessLoginAsync(user, metadata, "DeviceLogin");
+        if (loginResult.Success) loginResult.DeviceToken = newTokenValue;
+        return loginResult;
+    }
+
+    public async Task ForgetDeviceTrustTokenAsync(string tokenValue)
+    {
+        var hash = _tokenGenerator.HashRefreshToken(tokenValue);
+        var token = await _deviceTrustTokenRepository.GetByHashAsync(hash);
+        if (token != null && !token.IsRevoked)
+        {
+            await _deviceTrustTokenRepository.RevokeAsync(token.Id);
+            // Keep the tracked instance in sync — see comment in RedeemDeviceTrustTokenAsync.
+            token.IsRevoked = true;
+            token.RevokedAt = DateTime.UtcNow;
+            await _unitOfWork.SaveChangesAsync();
+        }
+    }
+
+    public async Task RevokeAllDeviceTrustTokensAsync(Guid userId)
+    {
+        await _deviceTrustTokenRepository.RevokeAllForUserAsync(userId);
+        await _unitOfWork.SaveChangesAsync();
     }
 
     public async Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata)

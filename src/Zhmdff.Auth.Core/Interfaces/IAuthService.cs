@@ -41,6 +41,7 @@ public class AuthResult : Result
     public string? Email { get; set; }
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
+    public string? DeviceToken { get; set; }
     public UserDto? User { get; set; }
     public IEnumerable<string>? Roles { get; set; }
     public IEnumerable<string>? Permissions { get; set; }
