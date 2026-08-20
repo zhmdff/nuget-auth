@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>Zhmdff.Auth.Infrastructure.Design</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Mahmud Ahmadov</Authors>
+    <Company>Zhmdff</Company>
+    <Product>Zhmdff Authentication</Product>
+    <Description>Design-time `dotnet ef` tooling factory for AuthPackage (BaseAuthDbContextFactory). Split out of Zhmdff.Auth.Infrastructure so that package — whose own description promises "safe for non-web consumers (mobile, console, etc)" — carries zero Microsoft.EntityFrameworkCore.Design surface. Reference this package only from the backend project where you actually run `dotnet ef migrations add`; never from a mobile/AOT target (mono-aot-cross cannot load EF Core's Design assembly, and there is nothing here a shipped app needs at runtime).</Description>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IsPackable>true</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>auth;authentication;efcore;design-time;tooling</PackageTags>
+    <RepositoryUrl>https://github.com/zhmdff/AuthPackage</RepositoryUrl>
+    <PackageOutputPath>..\..\dist</PackageOutputPath>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Not PrivateAssets: consumers of THIS package genuinely run `dotnet ef` and need
+         the Design assembly on disk at that time. Zhmdff.Auth.Infrastructure itself no
+         longer references this package at all — that's the fix. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.12" />
+  </ItemGroup>
+
+</Project>

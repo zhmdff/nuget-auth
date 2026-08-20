@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="src\Zhmdff.Auth.Core\Zhmdff.Auth.Core.csproj" />
   <Project Path="src\Zhmdff.Auth.Infrastructure\Zhmdff.Auth.Infrastructure.csproj" />
+  <Project Path="src\Zhmdff.Auth.Infrastructure.Design\Zhmdff.Auth.Infrastructure.Design.csproj" />
   <Project Path="src\Zhmdff.Auth\Zhmdff.Auth.csproj" />
   <Project Path="tests\AuthPackage.Tests\Zhmdff.Auth.Tests.csproj" />
 </Solution>

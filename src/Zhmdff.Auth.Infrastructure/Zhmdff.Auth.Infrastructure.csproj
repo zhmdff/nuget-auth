@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth.Infrastructure</PackageId>
-    <Version>3.7.0</Version>
+    <Version>3.8.0</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>
@@ -27,9 +27,14 @@
   <ItemGroup>
     <PackageReference Include="MailKit" Version="4.16.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.12" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.12">
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <!-- No Microsoft.EntityFrameworkCore.Design reference here — moved to the separate
+         Zhmdff.Auth.Infrastructure.Design package (v3.8.0). PrivateAssets="all" hid the
+         *package* from consumers' restore graph but this assembly's IL still referenced
+         Design's types (BaseAuthDbContextFactory implemented IDesignTimeDbContextFactory),
+         and mono-aot-cross can't load that assembly for a mobile AOT build — it broke
+         Release AOT for every consumer, including ones that never run `dotnet ef`
+         against this package at all. This package's own Description promises "safe for
+         non-web consumers (mobile, console, etc)" — this makes that true. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.12" />
