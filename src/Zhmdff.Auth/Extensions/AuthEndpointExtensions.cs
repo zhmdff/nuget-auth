@@ -14,7 +14,7 @@ public static class AuthEndpointExtensions
     public static IEndpointRouteBuilder MapAuthEndpointsInternal<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : BaseAuthUser, new()
     {
-        var group = endpoints.MapGroup("/auth").WithMetadata(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
+        var group = endpoints.MapGroupCompat("/auth").WithMetadata(new Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute());
 
         AuthPackageOptions options;
         using (var scope = endpoints.ServiceProvider.CreateScope())
@@ -22,9 +22,13 @@ public static class AuthEndpointExtensions
             options = scope.ServiceProvider.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
         }
 
+#if NET7_0_OR_GREATER
         if (options.RateLimit.EnableRateLimiting) group.RequireRateLimiting("AuthPolicy");
+#else
+        RateLimitSupport.EnsureSupported(options);
+#endif
 
-        var authGroup = endpoints.MapGroup("/auth").RequireAuthorization();
+        var authGroup = endpoints.MapGroupCompat("/auth").RequireAuthorization();
 
         MapIdentityEndpoints<TUser>(group);
         MapDeviceTrustEndpoints<TUser>(group, options);
@@ -408,8 +412,10 @@ public static class AuthEndpointExtensions
         };
 
         // CHIPS — helps Safari/iOS retain cross-site refresh cookies in embedded/PWA contexts.
+#if NET8_0_OR_GREATER
         if (sameSiteMode == SameSiteMode.None)
             cookieOptions.Extensions.Add("Partitioned");
+#endif
 
         response.Cookies.Append(options.Cookie.CookieName, token, cookieOptions);
     }
@@ -436,8 +442,10 @@ public static class AuthEndpointExtensions
             Expires = DateTimeOffset.UnixEpoch,
         };
 
+#if NET8_0_OR_GREATER
         if (sameSiteMode == SameSiteMode.None)
             cookieOptions.Extensions.Add("Partitioned");
+#endif
 
         response.Cookies.Delete(options.Cookie.CookieName, cookieOptions);
     }

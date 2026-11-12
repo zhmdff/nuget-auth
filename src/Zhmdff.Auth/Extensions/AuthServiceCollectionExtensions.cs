@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+#if NET7_0_OR_GREATER
 using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
+#endif
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
-using System.Threading.RateLimiting;
 using System.Text.Json.Serialization;
 
 namespace Zhmdff.Auth;
@@ -51,7 +53,7 @@ public static class AuthServiceCollectionExtensions
         services.AddAntiforgery(opt => opt.HeaderName = "X-CSRF-TOKEN");
 
         // Enforce PascalCase for consistency between NuGet and NPM
-        services.ConfigureHttpJsonOptions(opt =>
+        services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(opt =>
         {
             opt.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             opt.SerializerOptions.PropertyNamingPolicy = null; // Default PascalCase
@@ -111,6 +113,7 @@ public static class AuthServiceCollectionExtensions
 
     private static void AddAuthRateLimiting(this IServiceCollection services, AuthPackageOptions options)
     {
+#if NET7_0_OR_GREATER
         services.AddRateLimiter(opt =>
         {
             opt.AddFixedWindowLimiter("AuthPolicy", fix =>
@@ -122,5 +125,8 @@ public static class AuthServiceCollectionExtensions
             });
             opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         });
+#else
+        RateLimitSupport.EnsureSupported(options);
+#endif
     }
 }
