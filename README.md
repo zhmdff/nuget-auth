@@ -156,6 +156,15 @@ dotnet add package Microsoft.EntityFrameworkCore.Design --version 8.0.0
 
 ---
 
+## 🧱 net6 Support
+
+Packages target **net6.0 and net8.0**. net6 is end-of-life; use net8 where you can. On net6:
+
+- **Built-in rate limiting is unavailable** (ASP.NET Core 7+). `Auth:RateLimit:EnableRateLimiting=true` (`AUTH_RATELIMIT_ENABLED`) throws at startup. Leave it `false` (the default) and rate-limit `/auth` with a reverse proxy or the `AspNetCoreRateLimit` package.
+- Refresh-cookies lose the `Partitioned` (CHIPS) attribute, so Safari/iOS may drop them in embedded cross-site contexts.
+- Bulk token revocation (password reset, device forget) loads and saves rows instead of one bulk `UPDATE`, and also saves any other pending changes on the same `DbContext`.
+- EF Core 6 / Npgsql 6 packages are used. The design-time package `Zhmdff.Auth.Infrastructure.Design` stays net8-only.
+
 ## 🚀 Setup Guide
 
 ### ASP.NET Core Integration
