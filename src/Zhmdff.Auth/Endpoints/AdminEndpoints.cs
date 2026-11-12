@@ -25,7 +25,7 @@ public static class AdminEndpoints
         bool mapPermissionListRoute)
         where TUser : BaseAuthUser, new()
     {
-        var group = endpoints.MapGroup("/admin")
+        var group = endpoints.MapGroupCompat("/admin")
             .RequireAuthorization();
 
         // Helper to convert Result to IResult
