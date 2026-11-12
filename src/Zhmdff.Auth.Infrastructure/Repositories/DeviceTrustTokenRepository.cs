@@ -16,19 +16,49 @@ public class DeviceTrustTokenRepository<TUser> : BaseRepository<DeviceTrustToken
 
     public async Task RevokeAsync(Guid id)
     {
+#if NET7_0_OR_GREATER
         await _dbSet
             .Where(t => t.Id == id && !t.IsRevoked)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.IsRevoked, true)
                 .SetProperty(t => t.RevokedAt, DateTime.UtcNow));
+#else
+        // EF Core 6 has no ExecuteUpdateAsync: load, mutate, save. Unlike the bulk update this also
+        // flushes any other pending tracked changes on the context.
+        var now = DateTime.UtcNow;
+        var rows = await _dbSet
+            .Where(t => t.Id == id && !t.IsRevoked)
+            .ToListAsync();
+        foreach (var t in rows)
+        {
+            t.IsRevoked = true;
+            t.RevokedAt = now;
+        }
+        await _context.SaveChangesAsync();
+#endif
     }
 
     public async Task RevokeAllForUserAsync(Guid userId)
     {
+#if NET7_0_OR_GREATER
         await _dbSet
             .Where(t => t.UserId == userId && !t.IsRevoked)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.IsRevoked, true)
                 .SetProperty(t => t.RevokedAt, DateTime.UtcNow));
+#else
+        // EF Core 6 has no ExecuteUpdateAsync: load, mutate, save. Unlike the bulk update this also
+        // flushes any other pending tracked changes on the context.
+        var now = DateTime.UtcNow;
+        var rows = await _dbSet
+            .Where(t => t.UserId == userId && !t.IsRevoked)
+            .ToListAsync();
+        foreach (var t in rows)
+        {
+            t.IsRevoked = true;
+            t.RevokedAt = now;
+        }
+        await _context.SaveChangesAsync();
+#endif
     }
 }
