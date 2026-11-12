@@ -22,7 +22,9 @@ public static class AuthEndpointExtensions
             options = scope.ServiceProvider.GetRequiredService<IOptions<AuthPackageOptions>>().Value;
         }
 
+#if NET7_0_OR_GREATER
         if (options.RateLimit.EnableRateLimiting) group.RequireRateLimiting("AuthPolicy");
+#endif
 
         var authGroup = endpoints.MapGroup("/auth").RequireAuthorization();
 
@@ -408,8 +410,10 @@ public static class AuthEndpointExtensions
         };
 
         // CHIPS — helps Safari/iOS retain cross-site refresh cookies in embedded/PWA contexts.
+#if NET8_0_OR_GREATER
         if (sameSiteMode == SameSiteMode.None)
             cookieOptions.Extensions.Add("Partitioned");
+#endif
 
         response.Cookies.Append(options.Cookie.CookieName, token, cookieOptions);
     }
@@ -436,8 +440,10 @@ public static class AuthEndpointExtensions
             Expires = DateTimeOffset.UnixEpoch,
         };
 
+#if NET8_0_OR_GREATER
         if (sameSiteMode == SameSiteMode.None)
             cookieOptions.Extensions.Add("Partitioned");
+#endif
 
         response.Cookies.Delete(options.Cookie.CookieName, cookieOptions);
     }

@@ -52,17 +52,21 @@ public static class AuthMiddlewareExtensions
             app.UseCors(b => b.WithOrigins(options.FrontendUrl).AllowAnyHeader().AllowAnyMethod().AllowCredentials());
         }
 
+#if NET7_0_OR_GREATER
         if (options.RateLimit.EnableRateLimiting)
         {
             app.UseRateLimiter();
         }
+#endif
 
         if (options.EmergencyAccess.Enabled)
         {
             app.UseEmergencyAccess<TUser>();
         }
 
+#if NET8_0_OR_GREATER
         app.UseAntiforgery();
+#endif
 
         if (options.SecurityHeaders.Enable)
         {
