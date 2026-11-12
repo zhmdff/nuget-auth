@@ -7,20 +7,32 @@ using Xunit;
 
 namespace Zhmdff.Auth.Tests.Services;
 
-public class AccountServiceRememberDeviceTests
+public class AccountServiceRememberDeviceTests : IDisposable
 {
     private readonly Mock<IUserRepository<TestUser>> _userRepo = new();
     private readonly Mock<IPasswordHasher> _passHash = new();
     private readonly Mock<ITokenService<TestUser>> _tokenService = new();
     private readonly Mock<IPasswordHistoryRepository> _passwordHistoryRepo = new();
     private readonly AuthDbContext<TestUser> _context;
+    private readonly Microsoft.Data.Sqlite.SqliteConnection _connection;
 
     public AccountServiceRememberDeviceTests()
     {
+        // Sqlite, not EF InMemory: RefreshTokenRepository bulk-revokes with ExecuteUpdateAsync,
+        // which the InMemory provider cannot translate.
+        _connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        _connection.Open();
         var dbOptions = new DbContextOptionsBuilder<AuthDbContext<TestUser>>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseSqlite(_connection)
             .Options;
         _context = new AuthDbContext<TestUser>(dbOptions);
+        _context.Database.EnsureCreated();
+    }
+
+    public void Dispose()
+    {
+        _context.Dispose();
+        _connection.Dispose();
     }
 
     private AccountService<TestUser> CreateService(bool deviceTrustEnabled)
