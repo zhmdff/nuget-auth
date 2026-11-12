@@ -17,6 +17,9 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,5 +92,11 @@ jobs:
           dotnet pack src/Zhmdff.Auth.Infrastructure/Zhmdff.Auth.Infrastructure.csproj -c Release --output dist
           dotnet pack src/Zhmdff.Auth/Zhmdff.Auth.csproj -c Release --output dist
 
+      - name: NuGet login (OIDC)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: zhmdff
+
       - name: Push
-        run: dotnet nuget push dist/*.nupkg -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push dist/*.nupkg -k ${{ steps.login.outputs.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
