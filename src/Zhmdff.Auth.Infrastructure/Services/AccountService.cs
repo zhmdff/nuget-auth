@@ -10,6 +10,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
     private readonly ILockoutPolicy _lockoutPolicy;
     private readonly IRegistrationPolicy<TUser> _registrationPolicy;
     private readonly IAuditLogger _auditLogger;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
 
     public AccountService(
         AuthServiceDependencies<TUser> deps,
@@ -21,6 +22,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         _registrationPolicy = registrationPolicy ?? throw new ArgumentNullException(nameof(registrationPolicy));
         _lockoutPolicy = deps.LockoutPolicy;
         _auditLogger = deps.AuditLogger;
+        _refreshTokenRepository = deps.RefreshTokenRepository;
     }
 
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
@@ -303,6 +305,8 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         await AddToPasswordHistoryAsync(userId, user.PasswordHash);
 
         await _unitOfWork.SaveChangesAsync();
+        if (_options.Password.RevokeSessionsOnChange)
+            await _refreshTokenRepository.RevokeAllForUserAsync(userId, "PASSWORD_CHANGED");
         await _tokenService.RevokeAllDeviceTrustTokensAsync(userId);
         await _eventHandler.OnPasswordChangedAsync(user);
         return new AuthResult { Success = true };

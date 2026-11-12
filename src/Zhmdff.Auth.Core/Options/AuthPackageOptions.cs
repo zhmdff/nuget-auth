@@ -174,6 +174,10 @@ public class AuthPackageOptions
         if (!string.IsNullOrEmpty(bcryptWork) && int.TryParse(bcryptWork, out var work))
             opt.Password.BcryptWorkFactor = work;
 
+        var revokeOnChange = Get(config, "Auth:Password:RevokeSessionsOnChange", "AUTH_PASSWORD_REVOKE_SESSIONS_ON_CHANGE");
+        if (!string.IsNullOrEmpty(revokeOnChange) && bool.TryParse(revokeOnChange, out var revoke))
+            opt.Password.RevokeSessionsOnChange = revoke;
+
         // OAuth Master Toggle
         var oauthEnabled = Get(config, "Auth:OAuth:Enabled", "AUTH_OAUTH_ENABLED");
         if (!string.IsNullOrEmpty(oauthEnabled) && bool.TryParse(oauthEnabled, out var oaEnabled))
@@ -686,6 +690,10 @@ public class PasswordOptions
 
     /// <summary>Number of previous passwords to remember and block reuse (default: 3). Set 0 to disable history checks.</summary>
     public int PasswordHistoryLimit { get; set; } = 3;
+
+    /// <summary>Revoke all of the user's refresh tokens when they change their password (default: true), so other sessions can't keep renewing. Already-issued access tokens stay valid until they expire.
+    /// Hierarchical key: <c>Auth:Password:RevokeSessionsOnChange</c> | Flat/env key: <c>AUTH_PASSWORD_REVOKE_SESSIONS_ON_CHANGE</c></summary>
+    public bool RevokeSessionsOnChange { get; set; } = true;
 }
 
 public class SuperAdminOptions
