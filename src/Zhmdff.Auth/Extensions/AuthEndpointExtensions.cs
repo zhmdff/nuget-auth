@@ -24,6 +24,8 @@ public static class AuthEndpointExtensions
 
 #if NET7_0_OR_GREATER
         if (options.RateLimit.EnableRateLimiting) group.RequireRateLimiting("AuthPolicy");
+#else
+        RateLimitSupport.EnsureSupported(options);
 #endif
 
         var authGroup = endpoints.MapGroupCompat("/auth").RequireAuthorization();

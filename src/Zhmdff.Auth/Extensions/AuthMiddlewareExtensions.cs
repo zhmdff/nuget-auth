@@ -57,6 +57,8 @@ public static class AuthMiddlewareExtensions
         {
             app.UseRateLimiter();
         }
+#else
+        RateLimitSupport.EnsureSupported(options);
 #endif
 
         if (options.EmergencyAccess.Enabled)

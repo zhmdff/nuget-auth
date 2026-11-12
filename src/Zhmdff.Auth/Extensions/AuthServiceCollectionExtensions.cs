@@ -126,10 +126,7 @@ public static class AuthServiceCollectionExtensions
             opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         });
 #else
-        // The built-in rate limiter is ASP.NET Core 7+. Never run silently without brute-force protection.
-        throw new InvalidOperationException(
-            "Auth:RateLimit:EnableRateLimiting (AUTH_RATELIMIT_ENABLED) is true, but the built-in rate limiter is not available on net6. " +
-            "Set it to false and rate-limit /auth with a reverse proxy or the AspNetCoreRateLimit package, or run on net8.");
+        RateLimitSupport.EnsureSupported(options);
 #endif
     }
 }
