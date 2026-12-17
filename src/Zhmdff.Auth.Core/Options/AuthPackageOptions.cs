@@ -379,6 +379,10 @@ public class AuthPackageOptions
         var cookieName = Get(config, "Auth:Cookie:CookieName", "AUTH_COOKIE_NAME");
         if (!string.IsNullOrEmpty(cookieName)) opt.Cookie.CookieName = cookieName;
 
+        var cookiePerOrigin = Get(config, "Auth:Cookie:PerOrigin", "AUTH_COOKIE_PER_ORIGIN");
+        if (!string.IsNullOrEmpty(cookiePerOrigin) && bool.TryParse(cookiePerOrigin, out var perOrigin))
+            opt.Cookie.PerOrigin = perOrigin;
+
         var cookieHttpOnly = Get(config, "Auth:Cookie:HttpOnly", "AUTH_COOKIE_HTTP_ONLY");
         if (!string.IsNullOrEmpty(cookieHttpOnly) && bool.TryParse(cookieHttpOnly, out var httpOnly))
             opt.Cookie.HttpOnly = httpOnly;
@@ -648,6 +652,10 @@ public class AuthCookieOptions
     /// <summary>Name of the refresh token cookie (default: <c>auth_refresh</c>).
     /// Hierarchical key: <c>Auth:Cookie:CookieName</c> | Flat/env key: <c>AUTH_COOKIE_NAME</c></summary>
     public string CookieName { get; set; } = "auth_refresh";
+
+    /// <summary>When true, the cookie name is suffixed with the request <c>Origin</c> so apps on different origins sharing one API keep separate sessions (default: false).
+    /// Hierarchical key: <c>Auth:Cookie:PerOrigin</c> | Flat/env key: <c>AUTH_COOKIE_PER_ORIGIN</c></summary>
+    public bool PerOrigin { get; set; }
 
     /// <summary>Marks the cookie as HttpOnly, preventing JavaScript access (default: true). Keep true in production.
     /// Hierarchical key: <c>Auth:Cookie:HttpOnly</c> | Flat/env key: <c>AUTH_COOKIE_HTTP_ONLY</c></summary>

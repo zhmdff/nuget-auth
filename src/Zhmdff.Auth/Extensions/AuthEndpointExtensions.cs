@@ -65,7 +65,7 @@ public static class AuthEndpointExtensions
         if (!result.Success) return Results.BadRequest(result);
 
         if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
     }
@@ -201,7 +201,7 @@ public static class AuthEndpointExtensions
                     }
 
                     if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
-                        AppendRefreshTokenCookie(context.Response, authResult.RefreshToken, opt.Value);
+                        AppendRefreshTokenCookie(context, authResult.RefreshToken, opt.Value);
 
                     return Results.Redirect(GetFinalRedirectUrl(storedReturnUrl, opt.Value));
                 }
@@ -230,7 +230,7 @@ public static class AuthEndpointExtensions
         if (!result.Success) return Results.BadRequest(result);
 
         if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
     }
@@ -249,7 +249,7 @@ public static class AuthEndpointExtensions
         if (!result.Success) return Results.BadRequest(result);
 
         if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
     }
@@ -264,7 +264,7 @@ public static class AuthEndpointExtensions
         if (!result.Success) return Results.BadRequest(result);
 
         if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
     }
@@ -275,8 +275,8 @@ public static class AuthEndpointExtensions
         string? refreshToken = null;
         if (opt.Value.Cookie.UseCookies)
         {
-            context.Request.Cookies.TryGetValue(opt.Value.Cookie.CookieName, out refreshToken);
-            DeleteRefreshTokenCookie(context.Response, opt.Value);
+            context.Request.Cookies.TryGetValue(ResolveCookieName(context, opt.Value), out refreshToken);
+            DeleteRefreshTokenCookie(context, opt.Value);
         }
 
         if (!string.IsNullOrEmpty(refreshToken)) await authService.LogoutAsync(refreshToken);
@@ -320,7 +320,7 @@ public static class AuthEndpointExtensions
         if (!result.Success) return Results.BadRequest(result);
 
         if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
-            AppendRefreshTokenCookie(context.Response, result.RefreshToken, opt.Value);
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
     }
@@ -392,8 +392,21 @@ public static class AuthEndpointExtensions
         return baseUrl;
     }
 
-    private static void AppendRefreshTokenCookie(HttpResponse response, string token, AuthPackageOptions options)
+    // PerOrigin: each calling frontend origin gets its own refresh cookie, so two apps sharing one
+    // API origin (admin + boss) never pick up each other's session. No Origin header => base name.
+    private static string ResolveCookieName(HttpContext context, AuthPackageOptions options)
     {
+        var name = options.Cookie.CookieName;
+        if (!options.Cookie.PerOrigin) return name;
+        var origin = context.Request.Headers.Origin.ToString();
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return name;
+        var suffix = new string(uri.Authority.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
+        return $"{name}_{suffix}";
+    }
+
+    private static void AppendRefreshTokenCookie(HttpContext context, string token, AuthPackageOptions options)
+    {
+        var response = context.Response;
         var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch
         {
             "strict" => SameSiteMode.Strict,
@@ -417,15 +430,16 @@ public static class AuthEndpointExtensions
             cookieOptions.Extensions.Add("Partitioned");
 #endif
 
-        response.Cookies.Append(options.Cookie.CookieName, token, cookieOptions);
+        response.Cookies.Append(ResolveCookieName(context, options), token, cookieOptions);
     }
 
     // Delete must be issued with the same Secure/SameSite/Partitioned attributes the cookie
     // was set with — a Delete() with default (unspecified) attributes writes into a different
     // cookie jar (esp. Partitioned/CHIPS cookies in browsers) and silently fails to remove the
     // original, leaving the refresh cookie alive after "logout" on web/PC clients.
-    private static void DeleteRefreshTokenCookie(HttpResponse response, AuthPackageOptions options)
+    private static void DeleteRefreshTokenCookie(HttpContext context, AuthPackageOptions options)
     {
+        var response = context.Response;
         var sameSiteMode = options.Cookie.SameSite.ToLowerInvariant() switch
         {
             "strict" => SameSiteMode.Strict,
@@ -447,12 +461,12 @@ public static class AuthEndpointExtensions
             cookieOptions.Extensions.Add("Partitioned");
 #endif
 
-        response.Cookies.Delete(options.Cookie.CookieName, cookieOptions);
+        response.Cookies.Delete(ResolveCookieName(context, options), cookieOptions);
     }
 
     private static async Task<string?> ExtractRefreshTokenAsync(HttpContext context, AuthPackageOptions options)
     {
-        if (options.Cookie.UseCookies && context.Request.Cookies.TryGetValue(options.Cookie.CookieName, out var cookieToken))
+        if (options.Cookie.UseCookies && context.Request.Cookies.TryGetValue(ResolveCookieName(context, options), out var cookieToken))
             return cookieToken;
 
         try
