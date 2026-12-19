@@ -97,6 +97,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
     public async Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata)
     {
         var hash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
+        // Stages stop explicitly; an early failure return leaves only an unreported span.
+        var stage = AuthActivities.Start("auth.token");
         var token = await _tokenRepository.GetByHashAsync(hash);
 
         // A duplicate/retried refresh call can still carry the token we just rotated
@@ -114,6 +116,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
                 token = child;
         }
 
+        stage?.Dispose();
+
         if (token == null || token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow)
         {
             if (token != null && (token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow))
@@ -124,11 +128,14 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
             return new AuthResult { Success = false, ErrorMessage = "Invalid refresh token" };
         }
 
+        stage = AuthActivities.Start("auth.user");
         var user = await _userRepository.GetByIdAsync(token.UserId);
         if (user == null || user.IsDeleted || !user.IsActive)
         {
+            stage?.Dispose();
             return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
         }
+        stage?.Dispose();
 
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid session." };
 
@@ -150,9 +157,14 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
             UserAgent = metadata.UserAgent
         };
 
+        stage = AuthActivities.Start("auth.roles");
         var (roles, permissions) = await GetRolesAndPermissionsAsync(user.Id);
+        stage?.Dispose();
+        stage = AuthActivities.Start("auth.claims");
         var extraClaims = await _claimsEnricher.EnrichAsync(user);
+        stage?.Dispose();
 
+        using var rotate = AuthActivities.Start("auth.rotate");
         return await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             // token is already tracked, no need for UpdateAsync
