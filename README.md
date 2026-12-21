@@ -1,193 +1,439 @@
-# 📦 Zhmdff.Auth — Master Documentation
+# Zhmdff.Auth
 
-**Version:** `3.5.0` | **Target Runtime:** `.NET 8` | **License:** MIT
+**Version:** `4.2.1` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
 
-Comprehensive authentication and identity management package for ASP.NET Core. Designed for high-performance, modularity, and seamless integration with modern frontend frameworks.
+Modular authentication and identity management library for ASP.NET Core. Provides JWT authentication with rotating refresh tokens, dynamic RBAC, multi-identifier login (email, phone, username), TOTP 2FA, device trust, social OAuth, password reset via email OTP, emergency break-glass access, batch audit logging, and pre-built Minimal API endpoints.
 
 ---
 
-## 🏗 Architecture & Data Flow
+## Packages
 
-### Component Map
+| Package | Purpose | ASP.NET Core Required |
+| :-- | :-- | :-- |
+| [`Zhmdff.Auth`](https://www.nuget.org/packages/Zhmdff.Auth) | Minimal API endpoints, middleware, JWT/CORS/rate-limit/antiforgery setup, permission authorization policies | Yes |
+| [`Zhmdff.Auth.Core`](https://www.nuget.org/packages/Zhmdff.Auth.Core) | Entities, DTOs, interfaces, configuration options, and helpers | No |
+| [`Zhmdff.Auth.Infrastructure`](https://www.nuget.org/packages/Zhmdff.Auth.Infrastructure) | EF Core `AuthDbContext<TUser>`, repositories, services, mail senders, OAuth providers, and default strategies (`AddAuthPackageCore`) | No |
+| [`Zhmdff.Auth.Infrastructure.Design`](https://www.nuget.org/packages/Zhmdff.Auth.Infrastructure.Design) | Design-time `dotnet ef` factory (`BaseAuthDbContextFactory`) — `net8.0` only | No |
 
-| Namespace                    | Responsibility                                                            |
-| :--------------------------- | :------------------------------------------------------------------------ |
-| `Zhmdff.Auth`                | Minimal API Endpoints, Middleware, Service Registration.                  |
-| `Zhmdff.Auth.Core`           | Entities, DTOs, Interfaces, Domain Logic, Options.                        |
-| `Zhmdff.Auth.Infrastructure` | EF Core Context, Repositories, Service Implementations, Social Providers. |
+> **Non-web / mobile / AOT consumers:** Reference only `Zhmdff.Auth.Core` and `Zhmdff.Auth.Infrastructure`. Neither pulls in `Microsoft.AspNetCore.App` or `Microsoft.EntityFrameworkCore.Design`.
 
-### Dependency Graph
+---
 
-```mermaid
-graph TD
-    Client[Web/Mobile Client] -->|HTTP Request| Middleware[Auth Middleware]
-    Middleware -->|Route Matching| Endpoints[Minimal API Endpoints]
-    Endpoints -->|Invoke| Facade[IAuthService / IAdminService]
-    Facade -->|Logic| Services[Account/Token/Mfa/Reset Services]
-    Services -->|Data Access| Repos[Repositories]
-    Repos -->|EF Core| DB[(SQL Server / PostgreSQL)]
+## Installation
+
+```bash
+dotnet add package Zhmdff.Auth
 ```
 
-### DI Lifetimes & Scope Rules
+For `dotnet ef migrations` on a separate backend project:
 
-| Service               | Lifetime  | Purpose                                         |
-| :-------------------- | :-------- | :---------------------------------------------- |
-| `IAuthService<TUser>` | Scoped    | Primary facade for all auth operations.         |
-| `IAdminService`       | Scoped    | Administrative user/role/permission management. |
-| `IUnitOfWork<TUser>`  | Scoped    | Transactional boundary for database operations. |
-| `ITokenGenerator`     | Scoped    | JWT and Refresh Token generation logic.         |
-| `IPasswordHasher`     | Scoped    | BCrypt-based secure password hashing.           |
-| `AuthPackageOptions`  | Singleton | Centralized configuration state.                |
-| `TokenCleanupService` | Hosted    | Background worker for expired token pruning.    |
+```bash
+dotnet add package Zhmdff.Auth.Infrastructure.Design
+```
 
 ---
 
-## 🌐 Global Rules & Conventions
+## Quick Start
 
-| Category           | Rule                     | Implementation                                                                  |
-| :----------------- | :----------------------- | :------------------------------------------------------------------------------ |
-| **Error Format**   | Consistent JSON response | `{ "Success": false, "ErrorMessage": "...", "Errors": { "Field": ["Error"] } }` |
-| **Auth Flow**      | JWT + Refresh Tokens     | Short-lived JWT (Header), Long-lived Refresh Token (Cookie/Body).               |
-| **CORS & Cookies** | Secure Defaults          | `HttpOnly`, `Secure`, `SameSite=Lax` (Env dependent).                           |
-| **Naming**         | PascalCase               | Enforced JSON serialization for compatibility across ecosystems.                |
-| **Audit**          | Automatic Logging        | All sensitive actions (login, password change, admin ops) are audited.          |
+### 1. Define Your User Entity
 
----
-
-## ⚙️ Configuration Reference
-
-### Configuration Tree & Environment Mapping
-
-The package supports hierarchical `appsettings.json`, flat keys, and Environment Variables.
-
-| AppSettings Key                  | Environment Variable            | Default  | Description                                 |
-| :------------------------------- | :------------------------------ | :------- | :------------------------------------------ |
-| `Auth:Preset`                    | `AUTH_PRESET`                   | `Public` | `Public`, `Restricted`, or `Solo`.          |
-| `Auth:Jwt:SecretKey`             | `AUTH_JWT_SECRET`               | Required | Symmetric key for signing JWTs.             |
-| `Auth:Jwt:ExpiryMinutes`         | `AUTH_JWT_EXP_MINUTES`          | `60`     | JWT validity duration.                      |
-| `Auth:RefreshToken:ExpiryDays`   | `AUTH_REFRESH_TOKEN_EXP_DAYS`   | `7`      | Refresh token validity.                     |
-| `Auth:Database:Provider`         | `AUTH_DB_PROVIDER`              | `mssql`  | `mssql`, `postgres`, or `sqlite`.           |
-| `Auth:Database:ConnectionString` | `AUTH_DB_CONNECTION_STRING`     | Required | Connection string for EF Core.              |
-| `Auth:ProjectId`                 | `AUTH_PROJECT_ID`               | Required | Unique ID embedded in JWT claims.           |
-| `Auth:EnvSecret`                 | `AUTH_ENV_SECRET`               | Required | Internal secret for environment validation. |
-| `Auth:EmergencyAccess:Enabled`   | `AUTH_EMERGENCY_ACCESS_ENABLED` | `false`  | Enable/Disable break-glass login.           |
-| `Auth:OAuth:Enabled`             | `AUTH_OAUTH_ENABLED`            | `false`  | Master toggle for Social Logins.            |
-
----
-
-## 📡 Complete API Endpoint Registry
-
-### Authentication Endpoints (`/auth`)
-
-| Method | Route                   | Auth     | Request                 | Response (200)         |
-| :----- | :---------------------- | :------- | :---------------------- | :--------------------- |
-| POST   | `/auth/register`        | Optional | `RegisterRequest`       | `AuthResult`           |
-| POST   | `/auth/login`           | None     | `LoginRequest`          | `AuthResult`           |
-| POST   | `/auth/refresh`         | Cookie   | None                    | `AuthResult`           |
-| POST   | `/auth/logout`          | Cookie   | None                    | `void`                 |
-| POST   | `/auth/mfa/setup`       | JWT      | None                    | `TwoFactorSetupResult` |
-| POST   | `/auth/mfa/verify`      | None     | `MfaVerifyRequest`      | `AuthResult`           |
-| POST   | `/auth/forgot-password` | None     | `ForgotPasswordRequest` | `AuthResult`           |
-| POST   | `/auth/reset-password`  | None     | `ResetPasswordRequest`  | `AuthResult`           |
-
-### Administration Endpoints (`/admin`)
-
-_All endpoints require `Admin` or `SuperAdmin` role._
-
-| Method | Route                      | Request                             | Summary                         |
-| :----- | :------------------------- | :---------------------------------- | :------------------------------ |
-| GET    | `/admin/users`             | Query: `page`, `pageSize`, `search` | List users with pagination.     |
-| PATCH  | `/admin/users/{id}/status` | `SetUserStatusRequest`              | Activate/Deactivate user.       |
-| DELETE | `/admin/users/{id}`        | None                                | Soft delete a user.             |
-| PATCH  | `/admin/users/{id}/roles`  | `UserRolesRequest`                  | Assign/Remove roles.            |
-| GET    | `/admin/roles`             | None                                | List all available roles.       |
-| GET    | `/admin/audit`             | `AuditLogQuery`                     | Advanced audit trail filtering. |
-
----
-
-## 🧩 Extension Points & Customization
-
-### 1. Custom User Entity
-
-Inherit from `BaseAuthUser` to add custom properties:
+Inherit from `BaseAuthUser` to add custom properties (or use `ZhmdffAuthUser` directly).
 
 ```csharp
-public class MyUser : BaseAuthUser
+using Zhmdff.Auth;
+
+public class ApplicationUser : BaseAuthUser
 {
-    public string CompanyName { get; set; }
+    public string? CompanyName { get; set; }
 }
 ```
 
-### 2. Service Overrides
+### 2. Define Your DbContext
 
-Replace default implementations by registering them after `AddAuthPackage`:
-
-```csharp
-services.AddScoped<IPasswordHasher, Argon2PasswordHasher>();
-```
-
-### 3. Permission Resolver
-
-Customize how permissions are mapped to roles by implementing `IPermissionResolver`.
-
-### Setup Guide
-
-#### 1. Middleware Order
-
-ASP.NET Core middleware is execution-order dependent. Incorrect placement will cause CORS or Authentication failures.
-
-- **Rule**: `UseCors()` must come before `UseAuthentication()` and `UseAuthorization()`.
+Inherit from `AuthDbContext<TUser>` to include all auth tables (`Users`, `Roles`, `Permissions`, `UserRoles`, `RolePermissions`, `RefreshTokens`, `DeviceTrustTokens`, `UserSocialAccounts`, `PasswordResetOtps`, `PasswordHistories`, `AuditLogs`).
 
 ```csharp
-var app = builder.Build();
+using Microsoft.EntityFrameworkCore;
+using Zhmdff.Auth;
 
-app.UseCors(); // Must be before Auth
-app.UseAuthentication();
-app.UseAuthorization();
+public class AppDbContext : AuthDbContext<ApplicationUser>
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+}
 ```
 
-#### 2. EF Core Migrations (.NET 8)
-
-Ensure you use the matching major version for the design package to avoid compatibility errors.
-
-```bash
-dotnet add package Microsoft.EntityFrameworkCore.Design --version 8.0.0
-```
-
----
-
-## 🧱 net6 Support
-
-Packages target **net6.0 and net8.0**. net6 is end-of-life; use net8 where you can. On net6:
-
-- **Built-in rate limiting is unavailable** (ASP.NET Core 7+). `Auth:RateLimit:EnableRateLimiting=true` (`AUTH_RATELIMIT_ENABLED`) throws at startup. Leave it `false` (the default) and rate-limit `/auth` with a reverse proxy or the `AspNetCoreRateLimit` package.
-- Refresh-cookies lose the `Partitioned` (CHIPS) attribute, so Safari/iOS may drop them in embedded cross-site contexts.
-- Bulk token revocation (password reset, device forget) loads and saves rows instead of one bulk `UPDATE`, and also saves any other pending changes on the same `DbContext`.
-- EF Core 6 / Npgsql 6 packages are used. The design-time package `Zhmdff.Auth.Infrastructure.Design` stays net8-only.
-
-## 🚀 Setup Guide
-
-### ASP.NET Core Integration
+### 3. Register Services, Middleware, and Endpoints (`Program.cs`)
 
 ```csharp
+using Zhmdff.Auth;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Register Auth Services
-builder.Services.AddAuthPackage<MyUser>(builder.Configuration);
+// Registers DbContext, repositories, services, JWT auth, RBAC policies, CORS, antiforgery, JSON (PascalCase)
+builder.Services.AddAuthPackage<ApplicationUser, AppDbContext>(builder.Configuration);
+
+// Optional code-based overrides:
+// builder.Services.AddAuthPackage<ApplicationUser, AppDbContext>(builder.Configuration, opt =>
+// {
+//     opt.CorsPolicyName = "MyAppPolicy";
+//     opt.Cookie.PerOrigin = true;
+// });
 
 var app = builder.Build();
 
-// 2. Map Endpoints
-app.MapAuthEndpoints<MyUser>();
-app.MapAdminEndpoints<MyUser>();
+// Validates startup config, optionally runs EF migrations, and wires CORS, rate limiting,
+// emergency access middleware, antiforgery, and security headers.
+app.UseAuthPackage<ApplicationUser>(applyMigrationsOnStartup: false);
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapAuthEndpoints<ApplicationUser>();   // /auth/*
+app.MapAdminEndpoints<ApplicationUser>();  // /admin/*
 
 app.Run();
 ```
 
+### 4. Production `appsettings.json` Template
+
+```json
+{
+  "Auth": {
+    "Preset": "Public",
+    "ProjectId": "MY_UNIQUE_APP_ID",
+    "EnvSecret": "SUPER_SECRET_ENV_KEY",
+    "FrontendUrl": "https://app.myapp.com",
+    "BackendUrl": "https://api.myapp.com",
+    "Jwt": {
+      "SecretKey": "YOUR_LONG_RANDOM_SECRET_KEY_AT_LEAST_32_CHARS",
+      "Issuer": "https://api.myapp.com",
+      "Audience": "https://app.myapp.com",
+      "ExpiryMinutes": 60
+    },
+    "RefreshToken": {
+      "ExpiryDays": 7,
+      "ReuseGraceSeconds": 15,
+      "TokenCleanupIntervalHours": 24
+    },
+    "Database": {
+      "Provider": "postgres",
+      "ConnectionString": "Host=localhost;Database=myapp;Username=postgres;Password=secret"
+    },
+    "SuperAdmin": {
+      "Username": "admin",
+      "Email": "admin@myapp.com",
+      "Password": "InitialSecurePassword123!",
+      "CreateIfNotExists": true,
+      "SeedPreset": "OnlySuperAdmin"
+    },
+    "Cookie": {
+      "UseCookies": true,
+      "CookieName": "auth_refresh",
+      "PerOrigin": false,
+      "HttpOnly": true,
+      "Secure": true,
+      "SameSite": "None"
+    }
+  }
+}
+```
+
 ---
 
-## ⚠️ Audit Notes
+## Architecture & Lifecycle
 
-- **Security**: Always set `Auth:Cookie:Secure` to `true` in production.
-- **Performance**: Enable `Auth:Role:EnablePermissionCaching` for systems with high permission granularity.
-- **Database**: Ensure `MigrationsAssembly` is set if running migrations from a separate CLI project.
+```mermaid
+flowchart TD
+    Client["Web / Mobile Client"] --> Middleware["UseAuthPackage<br/>(CORS, RateLimit, Emergency, Antiforgery, Headers)"]
+    Middleware --> Auth["UseAuthentication / UseAuthorization"]
+    Auth --> Endpoints["MapAuthEndpoints / MapAdminEndpoints"]
+    Endpoints --> Facade["IAuthService / IAdminService"]
+    Facade --> Services["Account / Token / Mfa / Reset Services"]
+    Services --> Repos["Repositories (UnitOfWork)"]
+    Repos --> DB[("SQL Server / PostgreSQL / SQLite")]
+```
+
+### What Happens Automatically
+
+- **Configuration Binding:** `AuthPackageOptions.BindFromEnvironment` reads values in priority order:
+  1. Hierarchical `appsettings.json` (`Auth:Jwt:SecretKey`)
+  2. Flat `appsettings.json` (`AUTH_JWT_SECRET`)
+  3. Environment variable (`AUTH_JWT_SECRET`)
+- **Access Presets (`Auth:Preset`):**
+  - `Public` (default): Anyone can register and log in.
+  - `Restricted`: Only an authenticated `SuperAdmin` can register users. Everyone can log in.
+  - `Solo`: Registration is disabled. Strictly only the configured `SuperAdmin` can log in.
+- **Hosted Services:**
+  - `TokenCleanupService<TUser>` — prunes expired refresh tokens (interval via `Auth:RefreshToken:TokenCleanupIntervalHours`).
+  - `AuditFlushService` — flushes buffered audit entries in batches when `Auth:Audit:EnableBatchLogging` is `true`.
+  - `SuperAdminSeeder<TUser>` — creates the initial `SuperAdmin` and seeds roles when `Auth:SuperAdmin:CreateIfNotExists` is `true`.
+- **Startup Validation:** `EnvStartupValidator` runs inside `UseAuthPackage` and fails fast on missing required configuration (e.g. `SuperAdmin` credentials in `Solo`/`Restricted` presets, credentials for enabled OAuth providers, or rate limiting enabled on `net6.0`).
+- **JSON Convention:** Configures Minimal API JSON serialization to **PascalCase** (`PropertyNamingPolicy = null`) and omits `null` properties (`WhenWritingNull`) for cross-ecosystem consistency with `@zhmdff/auth-react`.
+- **Distributed Tracing:** Emits `Activity` spans from `ActivitySource` named `"Zhmdff.Auth"` (e.g. token refresh timings). Zero overhead when no listener is attached.
+
+### Key DI Lifetimes
+
+| Service | Lifetime | Purpose |
+| :-- | :-- | :-- |
+| `IAuthService<TUser>` | Scoped | Primary facade (wrapped in `AuthServiceLoggingDecorator`) |
+| `IAdminService` | Scoped | User, role, permission, and audit management |
+| `IUnitOfWork<TUser>` | Scoped | Transactional boundary for EF Core operations |
+| `ITokenGenerator` | Scoped | JWT access token and refresh token generation/hashing |
+| `IPasswordHasher` | Scoped | BCrypt password hashing |
+| `IPermissionResolver` | Scoped | Role/permission checks and `SuperAdmin` resolution |
+| `IAuthorizationPolicyProvider` | Singleton | Dynamic `"permission:<name>"` policy provider |
+| Sub-options (`JwtOptions`, `Cookie`, etc.) | Singleton | Pre-bound configuration objects |
+
+---
+
+## Configuration Reference
+
+### Core & Identity
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:Preset` | `AUTH_PRESET` | `Public` | `Public`, `Restricted`, or `Solo` |
+| `Auth:ProjectId` | `AUTH_PROJECT_ID` | `""` | Unique project identifier embedded in JWT claims |
+| `Auth:EnvSecret` | `AUTH_ENV_SECRET` | `""` | Secret for environment validation |
+| `Auth:FrontendUrl` | `AUTH_FRONTEND_URL` | `""` | Frontend base URL (OAuth redirects, fallback CORS origin) |
+| `Auth:BackendUrl` | `AUTH_BACKEND_URL` | `""` | Backend base URL (default OAuth callback base) |
+
+### JWT, Refresh Tokens & Device Trust
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:Jwt:SecretKey` | `AUTH_JWT_SECRET` | Required | Symmetric signing key (min 32 chars) |
+| `Auth:Jwt:Issuer` | `AUTH_JWT_ISSUER` | `""` | Token issuer |
+| `Auth:Jwt:Audience` | `AUTH_JWT_AUDIENCE` | `""` | Token audience |
+| `Auth:Jwt:ExpiryMinutes` | `AUTH_JWT_EXP_MINUTES` | `60` | Access token lifetime in minutes |
+| `Auth:RefreshToken:ExpiryDays` | `AUTH_REFRESH_TOKEN_EXP_DAYS` | `7` | Refresh token lifetime in days |
+| `Auth:RefreshToken:RotateTokens` | — | `true` | Rotate refresh token on each use (code-only option) |
+| `Auth:RefreshToken:ReuseGraceSeconds` | `AUTH_REFRESH_TOKEN_REUSE_GRACE_SECONDS` | `15` | Tolerate benign retry of just-rotated token (`0` = strict single-use) |
+| `Auth:RefreshToken:TokenCleanupIntervalHours` | `AUTH_TOKEN_CLEANUP_INTERVAL_HOURS` | `24` | Background cleanup interval |
+| `Auth:DeviceTrust:Enabled` | `AUTH_DEVICE_TRUST_ENABLED` | `false` | Enables `/auth/device/login` and `/auth/device/forget` |
+| `Auth:DeviceTrust:ExpiryDays` | `AUTH_DEVICE_TRUST_EXPIRY_DAYS` | `90` | Device trust token lifetime in days |
+
+### Database
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:Database:Provider` | `AUTH_DB_PROVIDER` | `mssql` | `mssql`, `postgres`, or `sqlite` |
+| `Auth:Database:ConnectionString` | `AUTH_DB_CONNECTION_STRING` | Required | EF Core connection string |
+| `Auth:Database:MigrationsAssembly` | `AUTH_DB_MIGRATIONS_ASSEMBLY` | `null` | Assembly containing EF migrations |
+| `Auth:Database:ExcludeSoftDeletedFromUniqueIndexes` | `AUTH_DB_EXCLUDE_SOFT_DELETED_UNIQUE` | `true` | Allow reusing email/username/phone after soft delete |
+
+### SuperAdmin, Roles & Registration
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:SuperAdmin:Username` | `AUTH_SUPERADMIN_USERNAME` | `null` | Initial SuperAdmin username |
+| `Auth:SuperAdmin:Email` | `AUTH_SUPERADMIN_EMAIL` | `null` | Initial SuperAdmin email |
+| `Auth:SuperAdmin:Phone` | `AUTH_SUPERADMIN_PHONE` | `null` | Initial SuperAdmin phone |
+| `Auth:SuperAdmin:Password` | `AUTH_SUPERADMIN_PASSWORD` | `null` | Initial SuperAdmin password |
+| `Auth:SuperAdmin:CreateIfNotExists` | `AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS` | `true` | Run `SuperAdminSeeder` at startup |
+| `Auth:SuperAdmin:SeedPreset` | `AUTH_SUPERADMIN_SEED_PRESET` | `OnlySuperAdmin` | `None`, `OnlySuperAdmin`, or `Full` |
+| `Auth:Register:AllowAnonymous` | `AUTH_REGISTER_ALLOW_ANONYMOUS` | `true` | Allow public `/auth/register` |
+| `Auth:Register:IssueTokenOnRegistration` | `AUTH_REGISTER_ISSUE_TOKEN` | `true` | Return access token immediately on registration |
+| `Auth:Role:AllowMultipleRoles` | `AUTH_ROLE_ALLOW_MULTIPLE` | `false` | When `false`, assigning a new role replaces existing ones |
+| `Auth:Role:EnablePermissionCaching` | `AUTH_PERMISSION_CACHING_ENABLED` | `true` | Cache resolved permissions via `IDistributedCache` |
+| `Auth:Role:PermissionCacheMinutes` | `AUTH_PERMISSION_CACHE_MINUTES` | `5` | Permission cache TTL in minutes |
+
+### Password Policy & Lockout
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:Password:MinLength` | `AUTH_PASSWORD_MIN_LENGTH` | `8` | Minimum length |
+| `Auth:Password:RequireUppercase` | `AUTH_PASSWORD_REQUIRE_UPPERCASE` | `false` | Require uppercase letter |
+| `Auth:Password:RequireLowercase` | `AUTH_PASSWORD_REQUIRE_LOWERCASE` | `false` | Require lowercase letter |
+| `Auth:Password:RequireDigit` | `AUTH_PASSWORD_REQUIRE_DIGIT` | `false` | Require digit |
+| `Auth:Password:RequireSpecialChar` | `AUTH_PASSWORD_REQUIRE_SPECIAL_CHAR` | `false` | Require special character |
+| `Auth:Password:BcryptWorkFactor` | `AUTH_BCRYPT_WORK_FACTOR` | `11` | BCrypt cost factor |
+| `Auth:Password:PasswordHistoryLimit` | — | `3` | Block reuse of last N passwords (`0` disables; code-only option) |
+| `Auth:Password:RevokeSessionsOnChange` | `AUTH_PASSWORD_REVOKE_SESSIONS_ON_CHANGE` | `true` | Revoke all refresh tokens when password changes |
+| `Auth:Lockout:MaxFailedAttempts` | `AUTH_LOCKOUT_MAX_ATTEMPTS` | `10` | Failed attempts before lockout |
+| `Auth:Lockout:LockoutMinutes` | `AUTH_LOCKOUT_MINUTES` | `15` | Flat lockout duration (when progressive backoff disabled) |
+| `Auth:Lockout:EnableProgressiveBackoff` | — | `true` | Escalate lockout: 5→1m, 10→15m, 20→60m (code-only option) |
+
+### Cookies, CORS, Security Headers & Rate Limiting
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:Cookie:UseCookies` | — | `true` | Deliver refresh token in `HttpOnly` cookie |
+| `Auth:Cookie:CookieName` | `AUTH_COOKIE_NAME` | `auth_refresh` | Refresh cookie name |
+| `Auth:Cookie:PerOrigin` | `AUTH_COOKIE_PER_ORIGIN` | `false` | Suffix cookie name with request `Origin` for multi-app APIs |
+| `Auth:Cookie:HttpOnly` | `AUTH_COOKIE_HTTP_ONLY` | `true` | Prevent JS access to refresh cookie |
+| `Auth:Cookie:Secure` | `AUTH_COOKIE_SECURE` | `true` | Transmit cookie over HTTPS only |
+| `Auth:Cookie:SameSite` | `AUTH_COOKIE_SAME_SITE` | `Lax` (`None` in Production) | `Lax`, `Strict`, or `None` (adds `Partitioned` on `net8.0+`) |
+| `Auth:Cors:PolicyName` | `AUTH_CORS_POLICY_NAME` | `null` | Use your own named CORS policy |
+| `Auth:Cors:AllowedOrigins` | `AUTH_CORS_ALLOWED_ORIGINS` | `[FrontendUrl]` | Comma-separated origins |
+| `Auth:Cors:AllowAnyOrigin` | `AUTH_CORS_ALLOW_ANY_ORIGIN` | `false` | Allow any origin (avoid in production) |
+| `Auth:SecurityHeaders:Enable` | `AUTH_SECURITY_HEADERS_ENABLED` | `true` | Adds security headers and `XSRF-TOKEN` cookie |
+| `Auth:SecurityHeaders:ContentSecurityPolicy` | `AUTH_SECURITY_HEADERS_CSP` | `default-src 'self'` | CSP header value |
+| `Auth:RateLimit:EnableRateLimiting` | `AUTH_RATELIMIT_ENABLED` | `false` | Fixed-window limiter on `/auth/*` (`net7.0+` only) |
+| `Auth:RateLimit:PermitLimit` | `AUTH_RATELIMIT_PERMIT_LIMIT` | `10` | Requests allowed per window |
+| `Auth:RateLimit:WindowSeconds` | `AUTH_RATELIMIT_WINDOW_SECONDS` | `60` | Window duration in seconds |
+| `Auth:RateLimit:QueueLimit` | `AUTH_RATELIMIT_QUEUE_LIMIT` | `0` | Queued requests before `429` |
+
+### Password Reset (Email OTP)
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:PasswordReset:Enabled` | `AUTH_PASSWORD_RESET_ENABLED` | `false` | Maps forgot/verify/reset endpoints |
+| `Auth:PasswordReset:MailProvider` | `AUTH_MAIL_PROVIDER` | `smtp` | `smtp`, `gmail`, `brevo`, or `mailgun` |
+| `Auth:PasswordReset:OtpExpiryMinutes` | `AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES` | `10` | OTP validity window |
+| `Auth:PasswordReset:MaxOtpVerifyAttempts` | `AUTH_PASSWORD_RESET_MAX_OTP_ATTEMPTS` | `5` | Max failed OTP attempts |
+| `Auth:PasswordReset:FromAddress` | `AUTH_MAILGUN_FROM` | `null` | Sender email address |
+| `Auth:PasswordReset:BrevoApiKey` | `AUTH_BREVO_API_KEY` | `""` | Brevo API key |
+| `Auth:PasswordReset:MailgunDomain` | `AUTH_MAILGUN_DOMAIN` | `""` | Mailgun domain |
+| `Auth:PasswordReset:MailgunApiKey` | `AUTH_MAILGUN_API_KEY` | `""` | Mailgun API key |
+| `Auth:PasswordReset:Smtp:Host` | `AUTH_SMTP_HOST` | `""` | SMTP hostname |
+| `Auth:PasswordReset:Smtp:Port` | `AUTH_SMTP_PORT` | `587` | SMTP port |
+| `Auth:PasswordReset:Smtp:Username` | `AUTH_SMTP_USER` | `""` | SMTP username |
+| `Auth:PasswordReset:Smtp:Password` | `AUTH_SMTP_PASSWORD` | `""` | SMTP password |
+| `Auth:PasswordReset:Smtp:UseSsl` | `AUTH_SMTP_USE_SSL` | `true` | Use SSL/TLS |
+
+### OAuth (Social Login)
+
+Set `Auth:OAuth:Enabled` (`AUTH_OAUTH_ENABLED`) to `true` **and** enable each provider you need. Routes are only mapped for enabled providers.
+
+| Provider | Enable Key | Credentials Keys | Default Callback Path |
+| :-- | :-- | :-- | :-- |
+| Google | `AUTH_GOOGLE_ENABLED` | `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`, `AUTH_GOOGLE_REDIRECT_URI` | `/auth/google/callback` |
+| GitHub | `AUTH_GITHUB_ENABLED` | `AUTH_GITHUB_CLIENT_ID`, `AUTH_GITHUB_CLIENT_SECRET`, `AUTH_GITHUB_REDIRECT_URI` | `/auth/github/callback` |
+| Facebook | `AUTH_FACEBOOK_ENABLED` | `AUTH_FACEBOOK_CLIENT_ID`, `AUTH_FACEBOOK_CLIENT_SECRET`, `AUTH_FACEBOOK_REDIRECT_URI` | `/auth/facebook/callback` |
+| Apple | `AUTH_APPLE_ENABLED` | `AUTH_APPLE_CLIENT_ID`, `AUTH_APPLE_TEAM_ID`, `AUTH_APPLE_KEY_ID`, `AUTH_APPLE_PRIVATE_KEY`, `AUTH_APPLE_REDIRECT_URI` | `/auth/apple/callback` |
+
+Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Facebook|Apple}`.
+
+### Audit Logging & Emergency Access
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:Audit:EnableBatchLogging` | `AUTH_AUDIT_BATCH_LOGGING` | `true` | Buffer audit events in a `Channel` and flush in batches |
+| `Auth:Audit:BatchSize` | `AUTH_AUDIT_BATCH_SIZE` | `100` | Max entries per batch flush |
+| `Auth:Audit:FlushIntervalSeconds` | `AUTH_AUDIT_FLUSH_INTERVAL_SECONDS` | `5` | Max seconds between flushes |
+| `Auth:EmergencyAccess:Enabled` | `AUTH_EMERGENCY_ACCESS_ENABLED` | `false` | Enables `X-Auth-Emergency` header middleware |
+| `Auth:EmergencyAccess:Key` | `AUTH_EMERGENCY_ACCESS_KEY` | `null` | Plain key (hashed with SHA-256 automatically) |
+| `Auth:EmergencyAccess:KeyHash` | `AUTH_EMERGENCY_ACCESS_KEY_HASH` | `null` | Base64 SHA-256 hash of key |
+| `Auth:EmergencyAccess:AllowedIps` | `AUTH_EMERGENCY_ACCESS_ALLOWED_IPS` | `[]` | Comma-separated IP allow-list |
+
+---
+
+## API Endpoint Registry
+
+### Authentication Endpoints (`/auth`)
+
+| Method | Route | Auth | Request Body | Notes |
+| :-- | :-- | :-- | :-- | :-- |
+| `POST` | `/auth/register` | Anonymous* | `RegisterRequest` | *Blocked to non-SuperAdmin in `Restricted`/`Solo` presets |
+| `POST` | `/auth/login` | Anonymous | `LoginRequest` | Supports email, username, or phone via `Identifier` |
+| `POST` | `/auth/refresh` | Cookie / Body | `RefreshRequest` (optional) | Rotates refresh token and returns new access token |
+| `POST` | `/auth/logout` | Anonymous | None | Revokes refresh token and clears cookie |
+| `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | Confirms linking a social login to an existing account |
+| `POST` | `/auth/change-password` | JWT | `ChangePasswordRequest` | Optionally revokes all other sessions |
+| `PUT` | `/auth/profile` | JWT | `UpdateProfileRequest` | Updates `FullName`, `ProfilePhotoUrl`, `PhoneNumber` |
+| `POST` | `/auth/link-social` | JWT | `LinkSocialRequest` | Links a social provider account |
+| `POST` | `/auth/unlink-social` | JWT | `UnlinkSocialRequest` | Unlinks a social provider account |
+| `POST` | `/auth/mfa/setup` | JWT | None | Initiates TOTP 2FA setup |
+| `POST` | `/auth/mfa/verify` | Anonymous | `MfaVerifyRequest` | Verifies TOTP code and issues tokens |
+| `POST` | `/auth/device/login` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
+| `POST` | `/auth/device/forget` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
+| `POST` | `/auth/forgot-password` | Anonymous | `ForgotPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
+| `POST` | `/auth/verify-reset-code` | Anonymous | `VerifyResetCodeRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
+| `POST` | `/auth/reset-password` | Anonymous | `ResetPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
+| `GET` | `/auth/{provider}` | Anonymous | Query: `returnUrl` | Starts OAuth flow for enabled providers |
+| `GET` | `/auth/{callbackPath}` | Anonymous | Query: `code`, `state` | Handles OAuth callback with one-time CSRF state |
+
+### Administration Endpoints (`/admin`)
+
+All routes require authentication. `SuperAdmin` bypasses permission checks automatically.
+
+| Method | Route | Request / Query | Summary |
+| :-- | :-- | :-- | :-- |
+| `GET` | `/admin/users` | `page`, `pageSize`, `search` | Paginated user list (`PagedResult<UserDto>`) |
+| `PATCH` | `/admin/users/{id}/status` | `SetUserStatusRequest` | Activate / deactivate user |
+| `DELETE` | `/admin/users/{id}` | None | Soft-delete user |
+| `PATCH` | `/admin/users/{id}/roles` | `UserRolesRequest` | `Assign` or `Remove` role |
+| `GET` | `/admin/roles` | None | List all roles |
+| `POST` | `/admin/roles` | `CreateRoleRequest` | Create a role |
+| `POST` | `/admin/roles/{roleId}/permissions/{permissionId}` | None | Assign permission to role |
+| `DELETE` | `/admin/roles/{roleId}/permissions/{permissionId}` | None | Remove permission from role |
+| `GET` | `/admin/permissions` | None | List permissions (skip via `mapPermissionListRoute: false`) |
+| `POST` | `/admin/permissions` | `CreatePermissionRequest` | Create a permission |
+| `GET` | `/admin/audit` | `userId`, `actionType`, `entityName`, `entityId`, `ipAddress`, `identifier`, `isSuccess`, `from`, `to`, `page`, `pageSize` | Filtered, paginated audit log query |
+
+### Emergency Access Middleware
+
+When `Auth:EmergencyAccess:Enabled` is `true`, send any request with header `X-Auth-Emergency: <key>` from an allowed IP. The middleware responds immediately with a short-lived (5 min) `SuperAdmin` JWT and logs a critical audit event.
+
+---
+
+## Authorization & Extension Points
+
+### Dynamic Permission Policies
+
+Built-in authorization policies: `SuperAdminOnly`, `AdminOrSuperAdmin`, `Authenticated`.
+
+For fine-grained permissions:
+
+```csharp
+// Minimal API
+app.MapPost("/orders/{id}/void", handler)
+   .RequirePermission("orders.void");
+
+// Controllers
+[RequirePermission("orders.void")]
+public IActionResult VoidOrder(Guid id) => Ok();
+```
+
+### Overriding Default Strategies
+
+All core strategies are registered with `TryAddScoped`. Register your custom implementation **before** calling `AddAuthPackage`:
+
+- `IPasswordHasher`
+- `IRegistrationPolicy<TUser>`
+- `IPermissionResolver`
+- `IClaimsTransformer` (modify JWT claims before signing)
+- `IUserClaimsEnricher`
+- `ILockoutPolicy`
+- `IAuditLogger`
+- `IAuthEventHandler`
+
+### Multi-Instance Permission Cache
+
+Register a distributed cache (e.g., Redis) **before** calling `AddAuthPackage`:
+
+```csharp
+builder.Services.AddStackExchangeRedisCache(opt => opt.Configuration = "localhost:6379");
+builder.Services.AddAuthPackage<ApplicationUser, AppDbContext>(builder.Configuration);
+```
+
+---
+
+## .NET 6 Support
+
+Packages multi-target **`net6.0;net8.0`**. `.NET 6` is end-of-life; prefer `.NET 8` for new projects.
+
+Limitations on `net6.0`:
+
+- **Rate limiting is unavailable** (introduced in ASP.NET Core 7). Setting `Auth:RateLimit:EnableRateLimiting = true` throws at startup. Leave it `false` and rate-limit `/auth` at your reverse proxy.
+- Refresh cookies omit the `Partitioned` (CHIPS) attribute.
+- Bulk token revocation loads and saves rows instead of a single SQL `UPDATE`.
+- `Zhmdff.Auth.Infrastructure.Design` remains `net8.0`-only.
+
+---
+
+## Security Checklist
+
+- [ ] Use a cryptographically random `Auth:Jwt:SecretKey` (at least 32 characters).
+- [ ] Keep `Auth:Cookie:Secure = true` and `Auth:Cookie:HttpOnly = true` in production.
+- [ ] Explicitly configure `Auth:Cors:AllowedOrigins` (or your own `CorsPolicyName`) and keep `AllowAnyOrigin = false`.
+- [ ] Keep `Auth:EmergencyAccess:Enabled = false` unless needed, and restrict `AllowedIps`.
+- [ ] Apply EF Core migrations properly rather than relying on ad-hoc schema creation in production.
+
+---
+
+## Links
+
+- **Repository:** https://github.com/zhmdff/AuthPackage
+- **Frontend Companion:** `@zhmdff/auth-react`
