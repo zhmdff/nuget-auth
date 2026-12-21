@@ -129,7 +129,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         }
 
         stage = AuthActivities.Start("auth.user");
-        var user = await _userRepository.GetByIdAsync(token.UserId);
+        // Roles come from GetRolesAndPermissionsAsync below, so skip the UserRoles/Role split-query graph.
+        var user = await _userRepository.FindByIdAsync(token.UserId);
         if (user == null || user.IsDeleted || !user.IsActive)
         {
             stage?.Dispose();

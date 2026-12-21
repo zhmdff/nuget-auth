@@ -18,6 +18,8 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
             .FirstOrDefaultAsync(u => u.Id == id);
     }
 
+    public virtual Task<TUser?> FindByIdAsync(Guid id) => base.GetByIdAsync(id);
+
     public virtual async Task<TUser?> GetByEmailAsync(string normalizedEmail)
     {
         return await _context.Users

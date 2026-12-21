@@ -5,6 +5,8 @@ namespace Zhmdff.Auth;
 public interface IUserRepository<TUser> where TUser : BaseAuthUser
 {
     Task<TUser?> GetByIdAsync(Guid id);
+    /// <summary>The user row alone (one query, identity-map aware) — no UserRoles/Role graph. Use when roles are read separately.</summary>
+    Task<TUser?> FindByIdAsync(Guid id);
     Task<TUser?> GetByEmailAsync(string normalizedEmail);
     Task<TUser?> GetByUsernameAsync(string normalizedUsername);
     Task<TUser?> GetByPhoneNumberAsync(string normalizedPhone);

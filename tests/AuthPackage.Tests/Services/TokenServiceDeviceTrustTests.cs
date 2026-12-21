@@ -129,6 +129,28 @@ public class TokenServiceDeviceTrustTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshTokenAsync_LoadsUserWithoutRoleGraph()
+    {
+        var service = CreateService();
+        var user = await CreateUserAsync();
+        _userRepo.Setup(r => r.FindByIdAsync(user.Id)).ReturnsAsync(user);
+        var generator = new TokenGenerator(_options.Value.Jwt, _options.Value.Role, _options, new DefaultClaimsTransformer());
+        var raw = generator.GenerateRefreshToken();
+        _context.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = user.Id, TokenHash = generator.HashRefreshToken(raw),
+            TokenFamily = Guid.NewGuid().ToString(), ExpiresAt = DateTime.UtcNow.AddDays(1)
+        });
+        await _context.SaveChangesAsync();
+
+        var result = await service.RefreshTokenAsync(raw, new RequestMetadata(null, null));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        _userRepo.Verify(r => r.FindByIdAsync(user.Id), Times.Once);
+        _userRepo.Verify(r => r.GetByIdAsync(user.Id), Times.Never);
+    }
+
+    [Fact]
     public async Task RedeemDeviceTrustTokenAsync_UnknownToken_ReturnsFailure()
     {
         var service = CreateService();
