@@ -105,6 +105,9 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
             .LoadAsync();
     }
 
+    public virtual Task<bool> IsActiveAsync(Guid id) =>
+        _context.Users.AnyAsync(u => u.Id == id && u.IsActive && !u.IsDeleted);
+
     public virtual async Task EraseAsync(TUser user)
     {
         // First, while the identifiers are still known: failed logins are stored without a user ID.

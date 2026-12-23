@@ -79,6 +79,9 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     public Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
         => _mfaService.EnableTwoFactorAsync(userId, code, metadata);
 
+    public Task<AuthResult> DisableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+        => _mfaService.DisableTwoFactorAsync(userId, code, metadata);
+
     public Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
         => _mfaService.VerifyTwoFactorAsync(mfaToken, code, metadata);
 

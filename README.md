@@ -220,7 +220,7 @@ flowchart TD
 | `Auth:Jwt:SecretKey` | `AUTH_JWT_SECRET` | Required | Symmetric signing key (min 32 chars) |
 | `Auth:Jwt:Issuer` | `AUTH_JWT_ISSUER` | `""` | Token issuer |
 | `Auth:Jwt:Audience` | `AUTH_JWT_AUDIENCE` | `""` | Token audience |
-| `Auth:Jwt:ExpiryMinutes` | `AUTH_JWT_EXP_MINUTES` | `60` | Access token lifetime in minutes |
+| `Auth:Jwt:ExpiryMinutes` | `AUTH_JWT_EXP_MINUTES` | `60` | Access token lifetime in minutes. The account is checked on every request (one small database query), so tokens of deleted and deactivated users stop working at once |
 | `Auth:RefreshToken:ExpiryDays` | `AUTH_REFRESH_TOKEN_EXP_DAYS` | `7` | Refresh token lifetime in days |
 | `Auth:RefreshToken:RotateTokens` | — | `true` | Rotate refresh token on each use (code-only option) |
 | `Auth:RefreshToken:ReuseGraceSeconds` | `AUTH_REFRESH_TOKEN_REUSE_GRACE_SECONDS` | `15` | Tolerate benign retry of just-rotated token (`0` = strict single-use) |
@@ -385,7 +385,7 @@ app.MapPost("/me/delete", async (AccountDeletionProof proof, ClaimsPrincipal cal
 - **Proof:** `Password` when the user has one, otherwise `GoogleIdToken` or `Apple` from a new login with the linked account. Wrong passwords count toward lockout. Users with only a GitHub or Facebook login must first set a password through `/auth/forgot-password`.
 - **What happens:** the Apple login is revoked at Apple, sessions, codes, roles and linked accounts are deleted, and personal data is emptied on the user row and in audit logs. The row itself stays, so your own tables can keep pointing to it. The email and social accounts can register again.
 - **Your own data:** delete it in `IAuthEventHandler.OnUserDeletedAsync`. Columns you added to the user entity are not emptied by the package. An exception there is logged, and the account stays deleted.
-- **Access tokens** issued before the deletion work until they expire, also in your own endpoints.
+- **Access tokens** of the user stop working at once, also in your own endpoints. The same goes for deactivated users.
 
 Version 4.x logged refused token refreshes with an IP address but without the user, so those entries stay. `Auth:Audit:RetentionDays` removes them over time.
 
@@ -418,11 +418,12 @@ With several servers, an audit entry about the user that still waits in the memo
 | `POST` | `/auth/refresh` | Cookie / Body | `RefreshRequest` (optional) | Rotates refresh token and returns new access token |
 | `POST` | `/auth/logout` | Cookie / Body | `RefreshRequest` (optional) | Revokes the session and clears the cookie |
 | `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | `LinkToken` from the social login plus the account's `Password`. The token works once, for 10 minutes. Wrong passwords count toward lockout; 2FA users get `RequiresTwoFactor` and an `MfaToken` |
-| `POST` | `/auth/change-password` | JWT | `ChangePasswordRequest` | Optionally revokes all other sessions |
+| `POST` | `/auth/change-password` | JWT | `ChangePasswordRequest` | Optionally revokes all other sessions. Wrong current passwords count toward lockout. Refused for accounts without a password: they set one through `/auth/forgot-password` |
 | `PUT` | `/auth/profile` | JWT | `UpdateProfileRequest` | Updates `FullName`, `ProfilePhotoUrl`, `PhoneNumber` |
 | `POST` | `/auth/unlink-social` | JWT | `UnlinkSocialRequest` | Unlinks a social provider account |
 | `POST` | `/auth/mfa/setup` | JWT | None | Creates a TOTP secret. Refused when 2FA is already on |
 | `POST` | `/auth/mfa/enable` | JWT | `MfaEnableRequest` | Turns 2FA on after a correct code for the new secret |
+| `POST` | `/auth/mfa/disable` | JWT | `MfaDisableRequest` | Turns 2FA off with a current `Code`. Wrong codes count toward lockout |
 | `POST` | `/auth/mfa/verify` | Anonymous | `MfaVerifyRequest` | Finishes a login that answered `RequiresTwoFactor`: `MfaToken` plus `Code`. The token lives 5 minutes and ends after 5 wrong codes, which also count toward lockout |
 | `POST` | `/auth/device/login` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
 | `POST` | `/auth/device/forget` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
@@ -462,6 +463,7 @@ All routes require authentication. `SuperAdmin` bypasses permission checks autom
 | `GET` | `/admin/users` | `page`, `pageSize`, `search` | Paginated user list (`PagedResult<UserDto>`) |
 | `PATCH` | `/admin/users/{id}/status` | `SetUserStatusRequest` | Activate / deactivate user |
 | `DELETE` | `/admin/users/{id}` | None | Soft-delete user |
+| `DELETE` | `/admin/users/{id}/mfa` | None | Turn off 2FA for a user who lost their phone (`Users.Write`). Only a SuperAdmin can do it for a SuperAdmin |
 | `PATCH` | `/admin/users/{id}/roles` | `UserRolesRequest` | `Assign` or `Remove` role |
 | `GET` | `/admin/roles` | None | List all roles |
 | `POST` | `/admin/roles` | `CreateRoleRequest` | Create a role |
@@ -539,7 +541,9 @@ Limitations on `net6.0`:
 - **Release it together with `@zhmdff/auth-react` 4.0.0.** Version 3.x cannot link accounts or finish 2FA with the new server.
 - **`net10.0` target:** uses EF Core 10. Since EF Core 9, `Migrate()` stops with an error when the model has changes without a migration, so create the migration before starting the app.
 - **2FA login needs proof of the password step.** `/auth/login`, `/auth/confirm-link` and social login answer `RequiresTwoFactor` with an `MfaToken` and no `User`. Send `{ MfaToken, Code }` to `/auth/mfa/verify`; `UserId` is gone.
-- **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. The package has no route to turn 2FA off, so a user who changes phones needs your own admin action.
+- **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. `/auth/mfa/disable` turns it off with a code, and `DELETE /admin/users/{id}/mfa` without one.
+- **Access tokens of deleted and deactivated users stop working at once.** This adds one small database query to every request with an access token. Tokens signed for a user ID that is not in the user table are refused.
+- **`/auth/change-password` no longer sets a first password.** Users with only a social login use `/auth/forgot-password`, so `Auth:PasswordReset:Enabled` must be on. Before, a stolen access token was enough. Wrong current passwords now count toward lockout.
 - **Social linking uses a server-side token.** `/auth/confirm-link` takes `{ LinkToken, Password }`. `/auth/link-social` is removed, and `ProviderUserId` is gone from requests, responses, redirects and new audit entries.
 - **Registration returns a refresh token** and sets the refresh cookie, unless a logged-in caller creates the user. Errors no longer include database details.
 - **`/auth/logout` also accepts the refresh token in the body.** Mobile clients send `X-Auth-Client: mobile` and get no cookies.
@@ -558,8 +562,8 @@ Limitations on `net6.0`:
 - **Linked accounts are loaded.** `User.SocialAccounts` is filled in login and refresh responses, `/auth/unlink-social` works, and users with only a social login can add a password through `/auth/forgot-password`.
 - **`Solo` mode:** when only one of `Auth:SuperAdmin:Email` and `Auth:SuperAdmin:Username` was set, users without a value in the other field passed as SuperAdmin at login. An empty setting now matches nobody.
 - **Own `IPasswordResetOtpRepository`:** `GetLatestValidByUserIdAsync`, `InvalidateAllForUserAsync` and `CountCreatedSinceAsync` take an `OtpPurpose` and must filter by it.
-- **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has a new `EnableTwoFactorAsync`.
-- **Account deletion:** `IAuthService` has a new `DeleteAccountAsync`, see [Account Deletion](#account-deletion). Own `IUserRepository`: implement `EraseAsync`, and skip deleted users in `GetByEmailAsync`, `GetByUsernameAsync` and `GetByPhoneNumberAsync`.
+- **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has new `EnableTwoFactorAsync` and `DisableTwoFactorAsync`. `IAdminService` has a new `DisableTwoFactorAsync`.
+- **Account deletion:** `IAuthService` has a new `DeleteAccountAsync`, see [Account Deletion](#account-deletion). Own `IUserRepository`: implement `EraseAsync` and `IsActiveAsync`, and skip deleted users in `GetByEmailAsync`, `GetByUsernameAsync` and `GetByPhoneNumberAsync`.
 - **Revoked refresh tokens are kept for 30 days.** 4.x deleted them at every start and once a day, so a stolen token used after that did not end the session.
 - **Deactivating or deleting a user** through the admin API now also ends their sessions.
 - **Own `IDeviceTrustTokenRepository` or `IAuditLogRepository`:** implement `DeleteExpiredChunkedAsync` and `DeleteOlderThanAsync`.

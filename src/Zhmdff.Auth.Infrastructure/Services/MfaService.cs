@@ -66,6 +66,24 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
         return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
     }
 
+    public Task<AuthResult> DisableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata) => OneAtATimeAsync(userId, async () =>
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null || user.IsDeleted || !user.IsActive) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (!user.TwoFactorEnabled) return new AuthResult { Success = false, ErrorMessage = "Two-factor authentication is not on" };
+        if (_deps.LockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+        if (!IsCorrectCode(user, code))
+        {
+            await _deps.RecordFailedAttemptAsync(user, metadata, user.Email ?? user.UserName, "Consecutive failed 2FA codes");
+            return new AuthResult { Success = false, ErrorMessage = "Invalid 2FA code" };
+        }
+
+        user.TwoFactorEnabled = false;
+        user.TwoFactorSecret = null;
+        await _unitOfWork.SaveChangesAsync();
+        return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
+    });
+
     public async Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
     {
         var expired = new AuthResult { Success = false, ErrorMessage = "The login attempt expired. Log in again." };
@@ -73,13 +91,22 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
         var ticket = await _tickets.ReadAsync<MfaTicket>(MfaTicket.Purpose, mfaToken);
         if (ticket == null) return expired;
 
-        var gate = UserGates[(ticket.UserId.GetHashCode() & int.MaxValue) % UserGates.Length];
-        await gate.WaitAsync();
-        try
+        return await OneAtATimeAsync(ticket.UserId, async () =>
         {
             // Read again: another request may have used the token while this one waited.
             ticket = await _tickets.ReadAsync<MfaTicket>(MfaTicket.Purpose, mfaToken);
             return ticket == null ? expired : await VerifyTicketAsync(ticket, mfaToken, code, metadata);
+        });
+    }
+
+    /// <summary>Parallel guesses would otherwise all see the same number of failed attempts.</summary>
+    private static async Task<AuthResult> OneAtATimeAsync(Guid userId, Func<Task<AuthResult>> action)
+    {
+        var gate = UserGates[(userId.GetHashCode() & int.MaxValue) % UserGates.Length];
+        await gate.WaitAsync();
+        try
+        {
+            return await action();
         }
         finally
         {

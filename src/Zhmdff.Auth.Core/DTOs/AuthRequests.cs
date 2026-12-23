@@ -102,6 +102,10 @@ public record MfaVerifyRequest(
     [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
     string Code);
 
+public record MfaDisableRequest(
+    [property: Required(ErrorMessage = "Code is required.")]
+    string Code);
+
 public record MfaEnableRequest(
     [property: Required(ErrorMessage = "Code is required.")]
     [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]

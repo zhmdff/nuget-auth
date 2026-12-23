@@ -30,6 +30,8 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
     /// <summary>Turns 2FA on for a logged-in user, after a correct code for the secret from SetupTwoFactorAsync.</summary>
     Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+    /// <summary>Turns 2FA off with a code from the user's app. An admin can do it without a code for a user who lost their phone.</summary>
+    Task<AuthResult> DisableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
     /// <summary>Finishes a login that answered RequiresTwoFactor. The token proves the first step was passed.</summary>
     Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata);
     /// <summary>

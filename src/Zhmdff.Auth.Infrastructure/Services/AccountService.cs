@@ -334,9 +334,14 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         var user = await _userRepository.GetByIdAsync(userId);
         if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
-        // Users can change password even if linked with social
-        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash) && user.PasswordHash != BaseAuthUser.NoPasswordHash)
+        // An access token alone must not be enough: whoever stole it could set a password and keep the account.
+        if (!user.HasPassword) return new AuthResult { Success = false, ErrorMessage = "This account has no password. Set one with a password reset code." };
+        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash))
+        {
+            await _deps.RecordFailedAttemptAsync(user, metadata, user.Email ?? user.UserName, "Consecutive failed password changes");
             return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
+        }
 
         if (currentPassword == newPassword) return new AuthResult { Success = false, ErrorMessage = "New password cannot be the same as current password" };
 

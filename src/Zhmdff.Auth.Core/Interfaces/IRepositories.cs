@@ -16,6 +16,8 @@ public interface IUserRepository<TUser> where TUser : BaseAuthUser
     Task<TUser> CreateAsync(TUser user);
     Task UpdateAsync(TUser user);
     Task<bool> AnyWithRoleAsync(string roleName);
+    /// <summary>False when the user does not exist, is deleted or is deactivated. Called for every request with an access token.</summary>
+    Task<bool> IsActiveAsync(Guid id);
     Task<TUser?> GetBySocialProviderAsync(string provider, string providerUserId);
     Task LoadSocialAccountsAsync(TUser user);
     /// <summary>

@@ -343,6 +343,13 @@ public class MfaServiceLoggingDecorator<TUser> : IMfaService<TUser> where TUser 
         return result;
     }
 
+    public async Task<AuthResult> DisableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+    {
+        var result = await _inner.DisableTwoFactorAsync(userId, code, metadata);
+        await _auditLogger.LogAsync("TwoFactorDisabled", result.Success, "User", userId.ToString(), result.ErrorMessage, userId, metadata.IpAddress, metadata.UserAgent);
+        return result;
+    }
+
     public async Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
     {
         var result = await _inner.EnableTwoFactorAsync(userId, code, metadata);

@@ -105,6 +105,7 @@ public static class AuthEndpointExtensions
     {
         authGroup.MapPost("/mfa/setup", HandleMfaSetup<TUser>);
         authGroup.MapPost("/mfa/enable", HandleMfaEnable<TUser>);
+        authGroup.MapPost("/mfa/disable", HandleMfaDisable<TUser>);
         group.MapPost("/mfa/verify", HandleMfaVerify<TUser>);
     }
 
@@ -316,6 +317,16 @@ public static class AuthEndpointExtensions
         if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
 
         var result = await authService.EnableTwoFactorAsync(guid, request.Code, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleMfaDisable<TUser>(MfaDisableRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.DisableTwoFactorAsync(guid, request.Code, GetMetadata(context));
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 

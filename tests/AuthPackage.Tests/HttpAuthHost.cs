@@ -53,8 +53,15 @@ public sealed class HttpAuthHost : IAsyncDisposable
         _app.UseAuthentication();
         _app.UseAuthorization();
         _app.MapAuthEndpointsInternal<ZhmdffAuthUser>();
+        _app.MapAdminEndpoints<ZhmdffAuthUser>();
         _app.StartAsync().GetAwaiter().GetResult();
         Client = _app.GetTestClient();
+    }
+
+    public async Task<T> CallAsync<T>(Func<IAuthService<ZhmdffAuthUser>, Task<T>> call)
+    {
+        using var scope = _app.Services.CreateScope();
+        return await call(scope.ServiceProvider.GetRequiredService<IAuthService<ZhmdffAuthUser>>());
     }
 
     public async Task<T> DbAsync<T>(Func<AuthDbContext<ZhmdffAuthUser>, Task<T>> call)

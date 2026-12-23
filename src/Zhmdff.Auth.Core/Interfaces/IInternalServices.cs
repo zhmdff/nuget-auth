@@ -43,6 +43,7 @@ public interface IMfaService<TUser> where TUser : BaseAuthUser, new()
 {
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
     Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+    Task<AuthResult> DisableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
     Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata);
 }
 

@@ -133,6 +133,8 @@ public interface IAdminService
     Task<Result<PagedResult<UserDto>>> GetUsersAsync(ClaimsPrincipal caller, int page, int pageSize, string? search);
     Task<Result> SetUserStatusAsync(ClaimsPrincipal caller, Guid userId, bool isActive, Guid performedByUserId);
     Task<Result> SoftDeleteUserAsync(ClaimsPrincipal caller, Guid userId, Guid performedByUserId);
+    /// <summary>For a user who lost their phone. Check who is asking first, because the password is then enough to log in.</summary>
+    Task<Result> DisableTwoFactorAsync(ClaimsPrincipal caller, Guid userId, Guid performedByUserId);
     Task<Result> AssignRoleToUserAsync(ClaimsPrincipal caller, Guid userId, Guid roleId, Guid performedByUserId);
     Task<Result> RemoveRoleFromUserAsync(ClaimsPrincipal caller, Guid userId, Guid roleId, Guid performedByUserId);
 

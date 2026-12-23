@@ -78,6 +78,18 @@ public static class AdminEndpoints
             return ToHttpResult(result);
         });
 
+        group.MapDelete("/users/{id:guid}/mfa", async Task<IResult> (
+            Guid id,
+            IAdminService adminService,
+            HttpContext context) =>
+        {
+            var userId = GetUserId(context);
+            if (userId == null) return Results.Unauthorized();
+
+            var result = await adminService.DisableTwoFactorAsync(context.User, id, userId.Value);
+            return ToHttpResult(result);
+        });
+
         group.MapPatch("/users/{id:guid}/roles", async Task<IResult> (
             Guid id,
             UserRolesRequest body,

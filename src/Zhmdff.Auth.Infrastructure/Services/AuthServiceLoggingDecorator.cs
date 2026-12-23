@@ -69,6 +69,9 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
     public Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
         => _inner.EnableTwoFactorAsync(userId, code, metadata);
 
+    public Task<AuthResult> DisableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+        => _inner.DisableTwoFactorAsync(userId, code, metadata);
+
     public Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
         => _inner.VerifyTwoFactorAsync(mfaToken, code, metadata);
 

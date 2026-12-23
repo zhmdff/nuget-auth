@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -65,7 +66,7 @@ public static class AuthServiceCollectionExtensions
         // AddAuthPackageCore — safe for non-web consumers (mobile, console). This method only
         // adds the ASP.NET-only pieces (auth/authz/CORS/rate-limit/antiforgery/JSON options) on top.
         services.AddAuthPackageCore<TUser, TContext>(options);
-        services.AddAuthAuthentication(options);
+        services.AddAuthAuthentication<TUser>(options);
         services.AddAuthAuthorization();
 
         if (options.RateLimit.EnableRateLimiting)
@@ -74,7 +75,8 @@ public static class AuthServiceCollectionExtensions
         return services;
     }
 
-    private static void AddAuthAuthentication(this IServiceCollection services, AuthPackageOptions options)
+    private static void AddAuthAuthentication<TUser>(this IServiceCollection services, AuthPackageOptions options)
+        where TUser : BaseAuthUser, new()
     {
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddCookie("External", opt =>
@@ -95,6 +97,27 @@ public static class AuthServiceCollectionExtensions
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Jwt.SecretKey))
                 };
             });
+
+        // PostConfigure, because an app that sets its own Events would otherwise remove the check.
+        services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, opt =>
+        {
+            opt.Events ??= new JwtBearerEvents();
+            var next = opt.Events.OnTokenValidated;
+            opt.Events.OnTokenValidated = async context =>
+            {
+                if (await BelongsToActiveUserAsync<TUser>(context)) await next(context);
+                else context.Fail("The account does not exist or is not active.");
+            };
+        });
+    }
+
+    /// <summary>A token stays valid until it expires, so the account is checked again on every request.</summary>
+    private static async Task<bool> BelongsToActiveUserAsync<TUser>(TokenValidatedContext context) where TUser : BaseAuthUser
+    {
+        var claim = context.Principal?.FindFirst(ClaimTypes.NameIdentifier) ?? context.Principal?.FindFirst("sub");
+        // The emergency login has no user row, and an app can sign tokens for something other than a user.
+        if (!Guid.TryParse(claim?.Value, out var userId) || userId == BaseAuthUser.EmergencyAccessUserId) return true;
+        return await context.HttpContext.RequestServices.GetRequiredService<IUserRepository<TUser>>().IsActiveAsync(userId);
     }
 
     private static void AddAuthAuthorization(this IServiceCollection services)

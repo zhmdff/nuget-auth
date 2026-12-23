@@ -117,6 +117,25 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         return Result.Succeeded();
     }
 
+    public async Task<Result> DisableTwoFactorAsync(ClaimsPrincipal caller, Guid userId, Guid performedByUserId)
+    {
+        var auth = await AuthorizeAsync(caller, "Users.Write");
+        if (!auth.Success) return auth;
+
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null || user.IsDeleted) return Result.Failure("UserNotFound");
+
+        // Otherwise anyone who may edit users could weaken the login of the highest account.
+        var callerRoles = caller.FindAll(ClaimTypes.Role).Concat(caller.FindAll("role")).Select(c => c.Value);
+        if (await _permissionResolver.IsSuperAdminAsync(user) && !_permissionResolver.IsSuperAdmin(callerRoles)) return Result.Failure("Forbidden");
+
+        user.TwoFactorEnabled = false;
+        user.TwoFactorSecret = null;
+        await _auditLogger.LogAsync("TwoFactorDisabledByAdmin", true, "User", userId.ToString(), null, performedByUserId, null, null, user.Email ?? user.UserName, null, false);
+        await _unitOfWork.SaveChangesAsync();
+        return Result.Succeeded();
+    }
+
     private async Task EndSessionsAsync(Guid userId, string reason)
     {
         await _refreshTokenRepository.RevokeAllForUserAsync(userId, reason);
