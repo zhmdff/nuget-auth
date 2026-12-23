@@ -191,9 +191,11 @@ public class TokenServiceLoggingDecorator<TUser> : ITokenService<TUser> where TU
 {
     private readonly ITokenService<TUser> _inner;
     private readonly IAuditLogger _auditLogger;
+    private readonly AuditOptions _options;
 
-    public TokenServiceLoggingDecorator(ITokenService<TUser> inner, IAuditLogger auditLogger)
+    public TokenServiceLoggingDecorator(ITokenService<TUser> inner, IAuditLogger auditLogger, AuditOptions options)
     {
+        _options = options;
         _inner = inner;
         _auditLogger = auditLogger;
     }
@@ -219,7 +221,8 @@ public class TokenServiceLoggingDecorator<TUser> : ITokenService<TUser> where TU
     public async Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata)
     {
         var result = await _inner.RefreshTokenAsync(refreshTokenValue, metadata);
-        
+        if (result.Success && !_options.LogTokenRefresh) return result;
+
         await _auditLogger.LogAsync(
             "TokenRefresh", 
             result.Success, 

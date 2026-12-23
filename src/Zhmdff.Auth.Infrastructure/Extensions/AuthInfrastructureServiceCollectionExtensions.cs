@@ -151,7 +151,7 @@ public static class AuthInfrastructureServiceCollectionExtensions
             new AccountServiceLoggingDecorator<TUser>(sp.GetRequiredService<AccountService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
 
         services.TryAddScoped<ITokenService<TUser>>(sp =>
-            new TokenServiceLoggingDecorator<TUser>(sp.GetRequiredService<TokenService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
+            new TokenServiceLoggingDecorator<TUser>(sp.GetRequiredService<TokenService<TUser>>(), sp.GetRequiredService<IAuditLogger>(), sp.GetRequiredService<AuditOptions>()));
 
         services.TryAddScoped<IMfaService<TUser>>(sp =>
             new MfaServiceLoggingDecorator<TUser>(sp.GetRequiredService<MfaService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));

@@ -33,7 +33,12 @@ public interface IRefreshTokenRepository
     Task UpdateAsync(RefreshToken token);
     Task RevokeFamilyAsync(string tokenFamily);
     Task RevokeAllForUserAsync(Guid userId, string reason);
+    /// <summary>
+    /// Deletes tokens that expired or were revoked before the given time. Tokens revoked later must stay,
+    /// because seeing one again means that it was stolen.
+    /// </summary>
     Task DeleteExpiredAsync(DateTime before);
+    /// <inheritdoc cref="DeleteExpiredAsync"/>
     Task<int> DeleteExpiredChunkedAsync(DateTime before, int chunkSize);
 }
 
@@ -43,6 +48,8 @@ public interface IDeviceTrustTokenRepository
     Task<DeviceTrustToken> CreateAsync(DeviceTrustToken token);
     Task RevokeAsync(Guid id);
     Task RevokeAllForUserAsync(Guid userId);
+    /// <summary>Deletes up to <paramref name="chunkSize"/> tokens that expired or were revoked before the given time, and returns how many.</summary>
+    Task<int> DeleteExpiredChunkedAsync(DateTime before, int chunkSize);
 }
 
 public interface IAuditLogRepository
@@ -50,6 +57,8 @@ public interface IAuditLogRepository
     Task<AuditLog> CreateAsync(AuditLog log);
     Task<IEnumerable<AuditLog>> GetByUserIdAsync(Guid userId);
     Task<PagedResult<AuditLog>> QueryAsync(AuditLogQuery query);
+    /// <summary>Deletes up to <paramref name="chunkSize"/> entries written before the given time, and returns how many.</summary>
+    Task<int> DeleteOlderThanAsync(DateTime before, int chunkSize);
     Task SaveChangesAsync();
 }
 

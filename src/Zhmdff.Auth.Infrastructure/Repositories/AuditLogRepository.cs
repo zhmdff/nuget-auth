@@ -28,6 +28,9 @@ public class AuditLogRepository<TUser> : BaseRepository<AuditLog, TUser>, IAudit
         return await GetPagedResultAsync(q, query.Page, query.PageSize);
     }
 
+    public Task<int> DeleteOlderThanAsync(DateTime before, int chunkSize) =>
+        DeleteChunkAsync(_dbSet.Where(l => l.Timestamp < before).OrderBy(l => l.Timestamp), chunkSize);
+
     private IQueryable<AuditLog> BuildQuery(AuditLogQuery query)
     {
         var q = _context.AuditLogs.AsQueryable();

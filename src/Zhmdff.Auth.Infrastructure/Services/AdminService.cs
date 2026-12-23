@@ -11,6 +11,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IAuditLogger _auditLogger;
     private readonly RoleOptions _roleOptions;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IDeviceTrustTokenRepository _deviceTrustTokenRepository;
 
     public AdminService(
         AuthServiceDependencies<TUser> deps,
@@ -19,6 +21,7 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         IAuditLogRepository auditLogRepository,
         IAuditLogger auditLogger,
         RoleOptions roleOptions,
+        IDeviceTrustTokenRepository deviceTrustTokenRepository,
         ILogger<AdminService<TUser>> logger) : base(deps, logger)
     {
         _roleRepository = roleRepository;
@@ -26,6 +29,8 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
         _auditLogRepository = auditLogRepository;
         _auditLogger = auditLogger;
         _roleOptions = roleOptions;
+        _refreshTokenRepository = deps.RefreshTokenRepository;
+        _deviceTrustTokenRepository = deviceTrustTokenRepository;
     }
 
     // ---- Authorization Helper ----
@@ -108,7 +113,14 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             false);
 
         await _unitOfWork.SaveChangesAsync();
+        if (!isActive) await EndSessionsAsync(userId, "USER_DEACTIVATED");
         return Result.Succeeded();
+    }
+
+    private async Task EndSessionsAsync(Guid userId, string reason)
+    {
+        await _refreshTokenRepository.RevokeAllForUserAsync(userId, reason);
+        await _deviceTrustTokenRepository.RevokeAllForUserAsync(userId);
     }
 
     public async Task<Result> SoftDeleteUserAsync(ClaimsPrincipal caller, Guid userId, Guid performedByUserId)
@@ -136,6 +148,7 @@ public class AdminService<TUser> : BaseAuthService<TUser>, IAdminService where T
             false);
 
         await _unitOfWork.SaveChangesAsync();
+        await EndSessionsAsync(userId, "USER_DELETED");
         return Result.Succeeded();
     }
 

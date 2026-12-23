@@ -37,6 +37,14 @@ public abstract class BaseRepository<TEntity, TUser> where TEntity : class where
         await Task.CompletedTask;
     }
 
+    protected async Task<int> DeleteChunkAsync(IQueryable<TEntity> query, int chunkSize)
+    {
+        var rows = await query.Take(chunkSize).ToListAsync();
+        _dbSet.RemoveRange(rows);
+        await _context.SaveChangesAsync();
+        return rows.Count;
+    }
+
     protected virtual async Task<PagedResult<TEntity>> GetPagedResultAsync(
         IQueryable<TEntity> query,
         int page,

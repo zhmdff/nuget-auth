@@ -38,6 +38,9 @@ public class DeviceTrustTokenRepository<TUser> : BaseRepository<DeviceTrustToken
 #endif
     }
 
+    public Task<int> DeleteExpiredChunkedAsync(DateTime before, int chunkSize) =>
+        DeleteChunkAsync(_dbSet.Where(t => t.ExpiresAt < before || (t.IsRevoked && t.RevokedAt < before)).OrderBy(t => t.ExpiresAt), chunkSize);
+
     public async Task RevokeAllForUserAsync(Guid userId)
     {
 #if NET7_0_OR_GREATER

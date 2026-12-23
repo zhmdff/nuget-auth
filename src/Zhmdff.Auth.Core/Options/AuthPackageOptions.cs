@@ -436,6 +436,14 @@ public class AuthPackageOptions
         if (int.TryParse(
             Get(config, "Auth:Audit:FlushIntervalSeconds", "AUTH_AUDIT_FLUSH_INTERVAL_SECONDS"),
             out var flushSecs)) opt.Audit.FlushIntervalSeconds = flushSecs;
+
+        if (int.TryParse(
+            Get(config, "Auth:Audit:RetentionDays", "AUTH_AUDIT_RETENTION_DAYS"),
+            out var retentionDays)) opt.Audit.RetentionDays = retentionDays;
+
+        if (bool.TryParse(
+            Get(config, "Auth:Audit:LogTokenRefresh", "AUTH_AUDIT_LOG_TOKEN_REFRESH"),
+            out var logTokenRefresh)) opt.Audit.LogTokenRefresh = logTokenRefresh;
     }
     public AuthPreset Preset { get; set; } = AuthPreset.Public;
     public JwtOptions Jwt { get; set; } = new();
@@ -664,6 +672,18 @@ public class AuditOptions
     /// Hierarchical key: <c>Auth:Audit:FlushIntervalSeconds</c> | Flat/env key: <c>AUTH_AUDIT_FLUSH_INTERVAL_SECONDS</c>
     /// </summary>
     public int FlushIntervalSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Audit entries older than this many days are deleted. 0 (default) keeps them forever.
+    /// Hierarchical key: <c>Auth:Audit:RetentionDays</c> | Flat/env key: <c>AUTH_AUDIT_RETENTION_DAYS</c>
+    /// </summary>
+    public int RetentionDays { get; set; }
+
+    /// <summary>
+    /// When false, only failed token refreshes are logged. Every active user refreshes many times a day (default: true).
+    /// Hierarchical key: <c>Auth:Audit:LogTokenRefresh</c> | Flat/env key: <c>AUTH_AUDIT_LOG_TOKEN_REFRESH</c>
+    /// </summary>
+    public bool LogTokenRefresh { get; set; } = true;
 }
 
 public class AuthCookieOptions

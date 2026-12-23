@@ -179,7 +179,7 @@ flowchart TD
   - `Restricted`: Only an authenticated `SuperAdmin` can register users. Everyone can log in.
   - `Solo`: Registration is disabled. Strictly only the configured `SuperAdmin` can log in.
 - **Hosted Services:**
-  - `TokenCleanupService<TUser>` — prunes expired refresh tokens (interval via `Auth:RefreshToken:TokenCleanupIntervalHours`).
+  - `TokenCleanupService<TUser>` — deletes refresh and device tokens 30 days after they expired or were revoked, codes after 2 days, and audit entries older than `Auth:Audit:RetentionDays` (interval via `Auth:RefreshToken:TokenCleanupIntervalHours`).
   - `AuditFlushService` — flushes buffered audit entries in batches when `Auth:Audit:EnableBatchLogging` is `true`.
   - `SuperAdminSeeder<TUser>` — creates the initial `SuperAdmin` and seeds roles when `Auth:SuperAdmin:CreateIfNotExists` is `true`.
 - **Startup Validation:** `EnvStartupValidator` runs inside `UseAuthPackage` and fails fast on missing required configuration (e.g. `SuperAdmin` credentials in `Solo`/`Restricted` presets, credentials for enabled OAuth providers, or rate limiting enabled on `net6.0`).
@@ -396,6 +396,8 @@ With several servers, an audit entry about the user that still waits in the memo
 | `Auth:Audit:EnableBatchLogging` | `AUTH_AUDIT_BATCH_LOGGING` | `true` | Buffer audit events in a `Channel` and flush in batches |
 | `Auth:Audit:BatchSize` | `AUTH_AUDIT_BATCH_SIZE` | `100` | Max entries per batch flush |
 | `Auth:Audit:FlushIntervalSeconds` | `AUTH_AUDIT_FLUSH_INTERVAL_SECONDS` | `5` | Max seconds between flushes |
+| `Auth:Audit:RetentionDays` | `AUTH_AUDIT_RETENTION_DAYS` | `0` | Delete audit entries older than this many days. `0` keeps them forever |
+| `Auth:Audit:LogTokenRefresh` | `AUTH_AUDIT_LOG_TOKEN_REFRESH` | `true` | Set `false` to log only failed token refreshes. With daily users they fill most of the table |
 | `Auth:EmergencyAccess:Enabled` | `AUTH_EMERGENCY_ACCESS_ENABLED` | `false` | Enables `X-Auth-Emergency` header middleware |
 | `Auth:EmergencyAccess:Key` | `AUTH_EMERGENCY_ACCESS_KEY` | `null` | Plain key (hashed with SHA-256 automatically) |
 | `Auth:EmergencyAccess:KeyHash` | `AUTH_EMERGENCY_ACCESS_KEY_HASH` | `null` | Base64 SHA-256 hash of key |
@@ -554,6 +556,9 @@ Limitations on `net6.0`:
 - **Own `IPasswordResetOtpRepository`:** `GetLatestValidByUserIdAsync`, `InvalidateAllForUserAsync` and `CountCreatedSinceAsync` take an `OtpPurpose` and must filter by it.
 - **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has a new `EnableTwoFactorAsync`.
 - **Account deletion:** `IAuthService` has a new `DeleteAccountAsync`, see [Account Deletion](#account-deletion). Own `IUserRepository`: implement `EraseAsync`, and skip deleted users in `GetByEmailAsync`, `GetByUsernameAsync` and `GetByPhoneNumberAsync`.
+- **Revoked refresh tokens are kept for 30 days.** 4.x deleted them at every start and once a day, so a stolen token used after that did not end the session.
+- **Deactivating or deleting a user** through the admin API now also ends their sessions.
+- **Own `IDeviceTrustTokenRepository` or `IAuditLogRepository`:** implement `DeleteExpiredChunkedAsync` and `DeleteOlderThanAsync`.
 - **Soft-deleted users can register again** with the same email, username or phone. To block a person, deactivate the account instead of deleting it.
 - **`Zhmdff.Auth.Infrastructure.Design`** now has the same version number as the other packages.
 - **`Auth:Database:ExcludeSoftDeletedFromUniqueIndexes`** now also applies when you register the `DbContext` yourself. Before, it was ignored there and stayed `true`.

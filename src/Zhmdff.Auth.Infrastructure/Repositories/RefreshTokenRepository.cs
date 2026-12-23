@@ -74,23 +74,12 @@ public class RefreshTokenRepository<TUser> : BaseRepository<RefreshToken, TUser>
     public async Task DeleteExpiredAsync(DateTime before)
     {
         var expired = await _context.RefreshTokens
-            .Where(t => t.ExpiresAt < before || t.IsRevoked)
+            .Where(t => t.ExpiresAt < before || (t.IsRevoked && t.RevokedAt < before))
             .ToListAsync();
 
         _context.RefreshTokens.RemoveRange(expired);
     }
 
-    public async Task<int> DeleteExpiredChunkedAsync(DateTime before, int chunkSize)
-    {
-        var expired = await _context.RefreshTokens
-            .Where(t => t.ExpiresAt < before || t.IsRevoked)
-            .Take(chunkSize)
-            .ToListAsync();
-
-        if (!expired.Any()) return 0;
-
-        _context.RefreshTokens.RemoveRange(expired);
-        await _context.SaveChangesAsync();
-        return expired.Count;
-    }
+    public Task<int> DeleteExpiredChunkedAsync(DateTime before, int chunkSize) =>
+        DeleteChunkAsync(_dbSet.Where(t => t.ExpiresAt < before || (t.IsRevoked && t.RevokedAt < before)).OrderBy(t => t.ExpiresAt), chunkSize);
 }
