@@ -40,22 +40,20 @@ public class DefaultPermissionResolver : IPermissionResolver
         return roles.Any(r => string.Equals(r, SuperAdminOptions.RoleName, StringComparison.OrdinalIgnoreCase));
     }
 
-    public bool IsSuperAdmin(BaseAuthUser user)
+    public bool IsSuperAdmin(BaseAuthUser user) =>
+        Matches(user.Email, _superAdminOptions.Email) | Matches(user.UserName, _superAdminOptions.Username);
+
+    private static bool Matches(string? value, string? configured)
     {
+        // Without this, a setting left empty would match every user who has no value either.
+        if (string.IsNullOrWhiteSpace(configured)) return false;
+
         const int MaxLength = 512;
-
-        var userEmail = System.Text.Encoding.UTF8.GetBytes(user.Email?.ToUpperInvariant() ?? "");
-        var cfgEmail  = System.Text.Encoding.UTF8.GetBytes(_superAdminOptions.Email?.ToUpperInvariant() ?? "");
-        var userUsername = System.Text.Encoding.UTF8.GetBytes(user.UserName?.ToUpperInvariant() ?? "");
-        var cfgUsername  = System.Text.Encoding.UTF8.GetBytes(_superAdminOptions.Username?.ToUpperInvariant() ?? "");
-
-        Array.Resize(ref userEmail, MaxLength);
-        Array.Resize(ref cfgEmail, MaxLength);
-        Array.Resize(ref userUsername, MaxLength);
-        Array.Resize(ref cfgUsername, MaxLength);
-
-        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userEmail, cfgEmail)
-             | System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(userUsername, cfgUsername);
+        var actual = System.Text.Encoding.UTF8.GetBytes(value?.ToUpperInvariant() ?? "");
+        var expected = System.Text.Encoding.UTF8.GetBytes(configured.ToUpperInvariant());
+        Array.Resize(ref actual, MaxLength);
+        Array.Resize(ref expected, MaxLength);
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(actual, expected);
     }
 
     public async Task<bool> IsSuperAdminAsync(BaseAuthUser user)

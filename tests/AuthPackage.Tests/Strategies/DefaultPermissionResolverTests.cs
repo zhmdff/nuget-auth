@@ -14,6 +14,18 @@ public class DefaultPermissionResolverTests
         return new DefaultPermissionResolver(roleRepo.Object, permRepo.Object, options);
     }
 
+    [Theory]
+    [InlineData("admin@example.com", null)]
+    [InlineData(null, "admin")]
+    [InlineData(null, null)]
+    [InlineData("", "")]
+    public void IsSuperAdmin_User_EmptySetting_MatchesNobody(string? adminEmail, string? adminUsername)
+    {
+        var resolver = CreateResolver(adminEmail, adminUsername);
+        Assert.False(resolver.IsSuperAdmin(new ZhmdffAuthUser { Email = "user@example.com" }));
+        Assert.False(resolver.IsSuperAdmin(new ZhmdffAuthUser { UserName = "user" }));
+    }
+
     [Fact]
     public void IsSuperAdmin_User_ExactEmailMatch_ReturnsTrue()
     {
