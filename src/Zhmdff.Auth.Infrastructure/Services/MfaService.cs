@@ -92,8 +92,8 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
         var user = await _userRepository.GetByIdAsync(ticket.UserId);
         if (user == null || user.IsDeleted || !user.TwoFactorEnabled || string.IsNullOrEmpty(user.TwoFactorSecret))
             return new AuthResult { Success = false, ErrorMessage = "User not found" };
-        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
-        if (_deps.LockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive", User = UserDto.FromUser(user, null) };
+        if (_deps.LockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd, User = UserDto.FromUser(user, null) };
 
         if (IsCorrectCode(user, code))
         {

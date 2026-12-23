@@ -143,10 +143,12 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
         }
 
         var passwordResult = ValidatePasswordStrength(request.NewPassword);
+        passwordResult.User = UserDto.FromUser(user, null);
         if (!passwordResult.Success) return passwordResult;
 
         // Check password history
         var historyCheck = await EnforcePasswordHistoryAsync(user.Id, request.NewPassword);
+        historyCheck.User = passwordResult.User;
         if (!historyCheck.Success) return historyCheck;
 
         entry.IsUsed = true;

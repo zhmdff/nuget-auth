@@ -29,7 +29,7 @@ public sealed class AccountDeletionTests : IDisposable
     private readonly SqliteAuthHost _host;
 
     public AccountDeletionTests() => _host = new SqliteAuthHost(
-        o => { _fake.Configure(o); o.EmailConfirmation.Enabled = true; o.DeviceTrust.Enabled = true; },
+        o => { _fake.Configure(o); o.EmailConfirmation.Enabled = true; o.DeviceTrust.Enabled = true; o.Password.RequireDigit = true; },
         s => { _fake.Register(s); s.AddSingleton<IAuthEventHandler>(_events); });
 
     public void Dispose() => _host.Dispose();
@@ -79,10 +79,21 @@ public sealed class AccountDeletionTests : IDisposable
         await LoginAsync();
         await LoginAsync("wrong");
         await LoginAsync("wrong", "+994 50 123-45-67"); // typed differently from the stored number
+        var ended = await LoginAsync();
+        await _host.CallAsync(async a => { await a.LogoutAsync(ended.RefreshToken!); return 0; });
+        await _host.CallAsync(a => a.ForgetDeviceTrustTokenAsync(ended.DeviceToken!).ContinueWith(_ => 0));
+        Assert.Null((await _host.CallAsync(a => a.RefreshTokenAsync(ended.RefreshToken!, FromPhone))).User);
+        Assert.Null((await _host.CallAsync(a => a.RedeemDeviceTrustTokenAsync(ended.DeviceToken!, FromPhone))).User);
         await _host.CallAsync(a => a.ForgotPasswordAsync(new ForgotPasswordRequest(Email), FromPhone));
+        await _host.CallAsync(a => a.ResetPasswordAsync(new ResetPasswordRequest("+994 50 123-45-67", _host.Mail.Codes[^1], "weakpassword"), FromPhone));
+        await _host.UpdateUserAsync(id, u => { u.TwoFactorEnabled = true; u.TwoFactorSecret = "JBSWY3DPEHPK3PXP"; });
+        var mfaToken = (await LoginAsync()).MfaToken!;
+        await _host.UpdateUserAsync(id, u => u.IsActive = false);
+        await _host.CallAsync(a => a.VerifyTwoFactorAsync(mfaToken, "000000", FromPhone));
+        await _host.UpdateUserAsync(id, u => u.IsActive = true);
         await _host.DbAsync(async db =>
         {
-            db.AuditLogs.Add(new AuditLog { ActionType = "Login", Identifier = "Ay.Tac@Example.com", IPAddress = Ip }); // by an older version, without the user ID
+            db.AuditLogs.Add(new AuditLog { ActionType = "Login", Identifier = " Ay.Tac@Example.com ", IPAddress = Ip }); // by an older version, without the user ID
             db.UserRoles.Add(new UserRole { UserId = id, Role = new Role { Name = "Moderator", NormalizedName = "MODERATOR" } });
             return await db.SaveChangesAsync();
         });

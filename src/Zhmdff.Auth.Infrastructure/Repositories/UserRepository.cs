@@ -136,7 +136,7 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
         var logs = _context.AuditLogs.Where(l =>
             l.UserId == userId ||
             (l.EntityName == "User" && l.EntityId == id) ||
-            (l.Identifier != null && identifiers.Contains(l.Identifier.ToUpper())));
+            (l.Identifier != null && identifiers.Contains(l.Identifier.Trim().ToUpper())));
 #if NET7_0_OR_GREATER
         await logs.ExecuteUpdateAsync(s => s
             .SetProperty(l => l.Identifier, (string?)null)

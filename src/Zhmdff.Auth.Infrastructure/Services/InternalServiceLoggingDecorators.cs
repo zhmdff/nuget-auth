@@ -233,7 +233,7 @@ public class TokenServiceLoggingDecorator<TUser> : ITokenService<TUser> where TU
             metadata.IpAddress, 
             metadata.UserAgent);
 
-        return result;
+        return AccountServiceLoggingDecorator<TUser>.HideUserUntilLoggedIn(result);
     }
 
     public async Task<Guid?> LogoutAsync(string refreshTokenValue)
@@ -305,7 +305,7 @@ public class TokenServiceLoggingDecorator<TUser> : ITokenService<TUser> where TU
             metadata.IpAddress,
             metadata.UserAgent);
 
-        return result;
+        return AccountServiceLoggingDecorator<TUser>.HideUserUntilLoggedIn(result);
     }
 
     public Task ForgetDeviceTrustTokenAsync(string tokenValue)

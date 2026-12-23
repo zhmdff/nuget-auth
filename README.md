@@ -387,6 +387,8 @@ app.MapPost("/me/delete", async (AccountDeletionProof proof, ClaimsPrincipal cal
 - **Your own data:** delete it in `IAuthEventHandler.OnUserDeletedAsync`. Columns you added to the user entity are not emptied by the package. An exception there is logged, and the account stays deleted.
 - **Access tokens** issued before the deletion work until they expire, also in your own endpoints.
 
+Version 4.x logged refused token refreshes with an IP address but without the user, so those entries stay. `Auth:Audit:RetentionDays` removes them over time.
+
 With several servers, an audit entry about the user that still waits in the memory of another server is stored a few seconds later with its data. Set `Auth:Audit:EnableBatchLogging` to `false` to avoid that.
 
 ### Audit Logging & Emergency Access
@@ -534,6 +536,7 @@ Limitations on `net6.0`:
 
 ## Upgrading to 5.0.0
 
+- **Release it together with `@zhmdff/auth-react` 4.0.0.** Version 3.x cannot link accounts or finish 2FA with the new server.
 - **`net10.0` target:** uses EF Core 10. Since EF Core 9, `Migrate()` stops with an error when the model has changes without a migration, so create the migration before starting the app.
 - **2FA login needs proof of the password step.** `/auth/login`, `/auth/confirm-link` and social login answer `RequiresTwoFactor` with an `MfaToken` and no `User`. Send `{ MfaToken, Code }` to `/auth/mfa/verify`; `UserId` is gone.
 - **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. The package has no route to turn 2FA off, so a user who changes phones needs your own admin action.

@@ -24,7 +24,7 @@ public class RecentlyErasedUsers
         // An entry made after the deletion can be about a new account with the same email, so its time matters.
         if (_users.Any(u => log.Timestamp < u.Value.Until - KeepFor &&
                 (log.UserId == u.Key || log.EntityId == u.Key.ToString() ||
-                 (log.Identifier != null && u.Value.Identifiers.Contains(log.Identifier.ToUpperInvariant())))))
+                 (log.Identifier != null && u.Value.Identifiers.Contains(log.Identifier.Trim().ToUpperInvariant())))))
             Clear(log);
     }
 

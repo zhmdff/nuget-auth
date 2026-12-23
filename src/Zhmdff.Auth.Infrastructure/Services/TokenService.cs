@@ -95,6 +95,9 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         }, _ => actionType + " failed");
     }
 
+    // Without the user ID, deleting the account could not find these audit entries. The logging decorator hides it from the client.
+    private static UserDto? AuditUser(Guid? userId) => userId is { } id ? new UserDto { Id = id } : null;
+
     public async Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata)
     {
         var hash = _tokenGenerator.HashRefreshToken(refreshTokenValue);
@@ -126,7 +129,7 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
                 await _tokenRepository.RevokeFamilyAsync(token.TokenFamily!);
                 await _unitOfWork.SaveChangesAsync();
             }
-            return new AuthResult { Success = false, ErrorMessage = "Invalid refresh token" };
+            return new AuthResult { Success = false, ErrorMessage = "Invalid refresh token", User = AuditUser(token?.UserId) };
         }
 
         stage = AuthActivities.Start("auth.user");
@@ -135,11 +138,11 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         if (user == null || user.IsDeleted || !user.IsActive)
         {
             stage?.Dispose();
-            return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
+            return new AuthResult { Success = false, ErrorMessage = "User not found or inactive", User = AuditUser(token.UserId) };
         }
         stage?.Dispose();
 
-        if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid session." };
+        if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid session.", User = AuditUser(token.UserId) };
 
         await _userRepository.LoadSocialAccountsAsync(user); // UserDto lists them
 
@@ -228,11 +231,11 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         var token = await _deviceTrustTokenRepository.GetByHashAsync(hash);
 
         if (token == null || token.IsRevoked || token.ExpiresAt <= DateTime.UtcNow)
-            return new AuthResult { Success = false, ErrorMessage = "Invalid device token" };
+            return new AuthResult { Success = false, ErrorMessage = "Invalid device token", User = AuditUser(token?.UserId) };
 
         var user = await _userRepository.GetByIdAsync(token.UserId);
         if (user == null || user.IsDeleted || !user.IsActive)
-            return new AuthResult { Success = false, ErrorMessage = "User not found or inactive" };
+            return new AuthResult { Success = false, ErrorMessage = "User not found or inactive", User = AuditUser(token.UserId) };
 
         await _deviceTrustTokenRepository.RevokeAsync(token.Id);
         // RevokeAsync writes via ExecuteUpdateAsync, which bypasses the change tracker — if `token`
