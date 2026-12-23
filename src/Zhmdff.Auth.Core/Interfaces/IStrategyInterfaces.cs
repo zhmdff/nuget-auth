@@ -102,7 +102,7 @@ public class SocialUserInfo
 {
     public string Provider { get; set; } = string.Empty;
     public string ProviderUserId { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty;
+    public string? Email { get; set; }
     public string? FullName { get; set; }
 }
 

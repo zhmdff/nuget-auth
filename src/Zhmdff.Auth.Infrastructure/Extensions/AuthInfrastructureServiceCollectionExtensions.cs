@@ -114,6 +114,7 @@ public static class AuthInfrastructureServiceCollectionExtensions
         where TUser : BaseAuthUser, new()
     {
         services.TryAddScoped<ITokenGenerator, TokenGenerator>();
+        services.TryAddScoped<IOneTimeTicketStore, OneTimeTicketStore>();
         services.TryAddScoped<IPasswordHasher, BCryptPasswordHasher>();
         services.TryAddScoped<ILockoutPolicy, DefaultLockoutPolicy>();
         services.TryAddScoped<IRegistrationPolicy<TUser>, DefaultRegistrationPolicy<TUser>>();

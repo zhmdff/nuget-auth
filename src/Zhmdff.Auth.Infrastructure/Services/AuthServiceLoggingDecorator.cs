@@ -24,11 +24,11 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
     public Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
         => _inner.LoginAsync(request, metadata);
 
-    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
-        => _inner.SocialLoginAsync(provider, providerUserId, email, fullName, metadata, caller);
+    public Task<AuthResult> SocialLoginAsync(SocialUserInfo social, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+        => _inner.SocialLoginAsync(social, metadata, caller);
 
-    public Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
-        => _inner.LinkSocialAccountAsync(userId, provider, providerUserId, email, metadata);
+    public Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata)
+        => _inner.LinkSocialAccountAsync(userId, social, metadata);
 
     public Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
         => _inner.ConfirmSocialLinkAsync(request, metadata);
@@ -60,8 +60,11 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
     public Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
         => _inner.SetupTwoFactorAsync(userId, metadata);
 
-    public Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
-        => _inner.VerifyTwoFactorAsync(userId, code, metadata);
+    public Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+        => _inner.EnableTwoFactorAsync(userId, code, metadata);
+
+    public Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
+        => _inner.VerifyTwoFactorAsync(mfaToken, code, metadata);
 
     public Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
         => _inner.UpdateProfileAsync(userId, request, metadata);

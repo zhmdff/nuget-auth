@@ -82,7 +82,6 @@ public static class AuthEndpointExtensions
     {
         authGroup.MapPost("/change-password", HandleChangePassword<TUser>);
         authGroup.MapPut("/profile", HandleUpdateProfile<TUser>);
-        authGroup.MapPost("/link-social", HandleLinkSocial<TUser>);
         authGroup.MapPost("/unlink-social", HandleUnlinkSocial<TUser>);
 
         if (options.PasswordReset.Enabled)
@@ -98,6 +97,7 @@ public static class AuthEndpointExtensions
         where TUser : BaseAuthUser, new()
     {
         authGroup.MapPost("/mfa/setup", HandleMfaSetup<TUser>);
+        authGroup.MapPost("/mfa/enable", HandleMfaEnable<TUser>);
         group.MapPost("/mfa/verify", HandleMfaVerify<TUser>);
     }
 
@@ -188,17 +188,19 @@ public static class AuthEndpointExtensions
                     var p = context.RequestServices.GetServices<IOAuthProvider>()
                                   .First(x => x.ProviderName == providerName);
                     var socialUser = await p.ExchangeCodeAsync(code);
-                    var authResult = await authService.SocialLoginAsync(
-                        socialUser.Provider, socialUser.ProviderUserId,
-                        socialUser.Email, socialUser.FullName,
-                        GetMetadata(context), context.User);
+                    var authResult = await authService.SocialLoginAsync(socialUser, GetMetadata(context), context.User);
 
                     if (!authResult.Success)
                     {
                         if (authResult.LinkRequired)
-                            return OAuthLinkRequiredRedirect(storedReturnUrl, authResult.Email!, socialUser.Provider, socialUser.ProviderUserId, opt.Value);
+                            return OAuthRedirect(storedReturnUrl, "link_required", opt.Value,
+                                $"&provider={Uri.EscapeDataString(socialUser.Provider)}",
+                                $"link_token={authResult.LinkToken}&email={Uri.EscapeDataString(authResult.Email ?? "")}");
                         return OAuthRedirect(storedReturnUrl, "login_failed", opt.Value);
                     }
+
+                    if (authResult.RequiresTwoFactor)
+                        return OAuthRedirect(storedReturnUrl, "mfa_required", opt.Value, fragment: $"mfa_token={authResult.MfaToken}");
 
                     if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
                         AppendRefreshTokenCookie(context, authResult.RefreshToken, opt.Value);
@@ -223,10 +225,20 @@ public static class AuthEndpointExtensions
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 
+    private static async Task<IResult> HandleMfaEnable<TUser>(MfaEnableRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.EnableTwoFactorAsync(guid, request.Code, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
     private static async Task<IResult> HandleMfaVerify<TUser>(MfaVerifyRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
         where TUser : BaseAuthUser, new()
     {
-        var result = await authService.VerifyTwoFactorAsync(request.UserId, request.Code, GetMetadata(context));
+        var result = await authService.VerifyTwoFactorAsync(request.MfaToken, request.Code, GetMetadata(context));
         if (!result.Success) return Results.BadRequest(result);
 
         if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
@@ -303,16 +315,6 @@ public static class AuthEndpointExtensions
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 
-    private static async Task<IResult> HandleLinkSocial<TUser>(LinkSocialRequest request, IAuthService<TUser> authService, HttpContext context)
-        where TUser : BaseAuthUser, new()
-    {
-        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
-
-        var result = await authService.LinkSocialAccountAsync(guid, request.Provider, request.ProviderUserId, request.Email, GetMetadata(context));
-        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
-    }
-
     private static async Task<IResult> HandleConfirmSocialLink<TUser>(ConfirmLinkRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
         where TUser : BaseAuthUser, new()
     {
@@ -352,17 +354,14 @@ public static class AuthEndpointExtensions
     private static RequestMetadata GetMetadata(HttpContext context) =>
         new(context.Connection.RemoteIpAddress?.ToString(), context.Request.Headers["User-Agent"].ToString());
 
-    private static IResult OAuthRedirect(string? returnUrl, string error, AuthPackageOptions opt)
+    // Tokens and emails go after '#': browsers do not send that part, so it stays out of server logs.
+    private static IResult OAuthRedirect(string? returnUrl, string error, AuthPackageOptions opt, string query = "", string? fragment = null)
     {
         var url = GetFinalRedirectUrl(returnUrl, opt);
-        return Results.Redirect($"{url}{(url.Contains('?') ? "&" : "?")}error={error}");
-    }
-
-    private static IResult OAuthLinkRequiredRedirect(string? returnUrl, string email, string provider, string providerUserId, AuthPackageOptions opt)
-    {
-        var url = GetFinalRedirectUrl(returnUrl, opt);
-        var separator = url.Contains('?') ? "&" : "?";
-        return Results.Redirect($"{url}{separator}error=link_required&email={Uri.EscapeDataString(email)}&provider={Uri.EscapeDataString(provider)}&puid={Uri.EscapeDataString(providerUserId)}");
+        var hash = url.IndexOf('#');
+        var oldFragment = hash < 0 ? "" : url[hash..];
+        if (hash >= 0) url = url[..hash];
+        return Results.Redirect($"{url}{(url.Contains('?') ? "&" : "?")}error={error}{query}{(fragment == null ? oldFragment : "#" + fragment)}");
     }
 
     private static string GetFinalRedirectUrl(string? returnUrl, AuthPackageOptions opt)

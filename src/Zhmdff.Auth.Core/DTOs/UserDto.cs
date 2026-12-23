@@ -51,7 +51,6 @@ public class UserDto
             SocialAccounts = user.SocialAccounts.Select(sa => new SocialAccountDto
             {
                 Provider = sa.Provider,
-                ProviderUserId = sa.ProviderUserId,
                 Email = sa.Email,
                 LinkedAt = sa.LinkedAt
             }).ToList(),
@@ -63,7 +62,6 @@ public class UserDto
 public class SocialAccountDto
 {
     public string Provider { get; set; } = string.Empty;
-    public string ProviderUserId { get; set; } = string.Empty;
     public string? Email { get; set; }
     public DateTime LinkedAt { get; set; }
 }

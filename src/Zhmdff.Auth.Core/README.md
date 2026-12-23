@@ -1,6 +1,6 @@
 # Zhmdff.Auth.Core
 
-**Version:** `4.3.0` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
+**Version:** `5.0.0` | **Target Frameworks:** `net6.0;net8.0;net10.0` | **License:** MIT
 
 Core domain models, DTOs, interfaces, configuration options, and utilities for the **Zhmdff.Auth** ecosystem.
 
@@ -15,8 +15,8 @@ dotnet add package Zhmdff.Auth.Core
 ## What's Included
 
 - **Entities:** `BaseAuthUser`, `ZhmdffAuthUser`, `Role`, `Permission`, `UserRole`, `RolePermission`, `RefreshToken`, `DeviceTrustToken`, `UserSocialAccount`, `PasswordResetOtp`, `PasswordHistory`, `AuditLog`
-- **DTOs:** `RegisterRequest`, `LoginRequest`, `RefreshRequest`, `DeviceTokenRequest`, `ChangePasswordRequest`, `UpdateProfileRequest`, `ForgotPasswordRequest`, `VerifyResetCodeRequest`, `ResetPasswordRequest`, `MfaVerifyRequest`, `LinkSocialRequest`, `UnlinkSocialRequest`, `ConfirmLinkRequest`, `UserDto`, `SocialAccountDto`, `PagedResult<T>`, `Result`, `Result<T>`
-- **Interfaces:** `IAuthService<TUser>`, `IAdminService`, `IMailSender`, `ITokenGenerator`, `IPasswordHasher`, `ILockoutPolicy`, `IRegistrationPolicy<TUser>`, `IPermissionResolver`, `IClaimsTransformer`, `IUserClaimsEnricher`, `IAuditLogger`, `IAuthEventHandler`, `IOAuthProvider`, repository interfaces
+- **DTOs:** `RegisterRequest`, `LoginRequest`, `RefreshRequest`, `DeviceTokenRequest`, `ChangePasswordRequest`, `UpdateProfileRequest`, `ForgotPasswordRequest`, `VerifyResetCodeRequest`, `ResetPasswordRequest`, `MfaVerifyRequest`, `MfaEnableRequest`, `UnlinkSocialRequest`, `ConfirmLinkRequest`, `UserDto`, `SocialAccountDto`, `PagedResult<T>`, `Result`, `Result<T>`
+- **Interfaces:** `IAuthService<TUser>`, `IAdminService`, `IMailSender`, `ITokenGenerator`, `IPasswordHasher`, `ILockoutPolicy`, `IRegistrationPolicy<TUser>`, `IPermissionResolver`, `IClaimsTransformer`, `IUserClaimsEnricher`, `IAuditLogger`, `IAuthEventHandler`, `IOAuthProvider`, `IOneTimeTicketStore`, repository interfaces
 - **Options:** `AuthPackageOptions` (with hierarchical JSON, flat JSON, and environment variable binding via `BindFromEnvironment`) and all sub-options (`JwtOptions`, `RefreshTokenOptions`, `DeviceTrustOptions`, `DatabaseOptions`, `OAuthOptions`, `PasswordOptions`, `PasswordResetOptions`, `LockoutOptions`, `AuditOptions`, `AuthCookieOptions`, `CorsOptions`, `RateLimitOptions`, `RoleOptions`, `SecurityHeadersOptions`, `SuperAdminOptions`, `EmergencyAccessOptions`, `RegisterOptions`)
 - **Utilities:** `IdentifierHelper`, `InputValidator`, `OtpHelper`, `PasswordValidator`
 

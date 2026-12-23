@@ -1,6 +1,6 @@
 # Zhmdff.Auth.Infrastructure.Design
 
-**Version:** `1.0.0` | **Target Framework:** `net8.0` | **License:** MIT
+**Version:** `5.0.0` | **Target Frameworks:** `net8.0;net10.0` | **License:** MIT
 
 Design-time `dotnet ef` tooling factory (`BaseAuthDbContextFactory`) for **Zhmdff.Auth**.
 

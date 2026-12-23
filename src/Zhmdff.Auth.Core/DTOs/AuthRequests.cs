@@ -95,34 +95,27 @@ public record ResetPasswordRequest(
     string NewPassword);
 
 public record MfaVerifyRequest(
-    [property: Required(ErrorMessage = "UserId is required.")]
-    Guid UserId,
+    [property: Required(ErrorMessage = "MfaToken is required.")]
+    string MfaToken,
 
     [property: Required(ErrorMessage = "Code is required.")]
     [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
     string Code);
 
-public record LinkSocialRequest(
-    [property: Required(ErrorMessage = "Provider is required.")]
-    string Provider,
-    [property: Required(ErrorMessage = "ProviderUserId is required.")]
-    string ProviderUserId,
-    [property: MaxLength(256)]
-    string? Email = null);
+public record MfaEnableRequest(
+    [property: Required(ErrorMessage = "Code is required.")]
+    [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
+    string Code);
 
 public record UnlinkSocialRequest(
     [property: Required(ErrorMessage = "Provider is required.")]
     string Provider);
 
 public record ConfirmLinkRequest(
-    [property: Required(ErrorMessage = "Email is required.")]
-    string Email,
+    [property: Required(ErrorMessage = "LinkToken is required.")]
+    string LinkToken,
     [property: Required(ErrorMessage = "Password is required.")]
-    string Password,
-    [property: Required(ErrorMessage = "Provider is required.")]
-    string Provider,
-    [property: Required(ErrorMessage = "ProviderUserId is required.")]
-    string ProviderUserId);
+    string Password);
 
 // --- Admin Requests ---
 

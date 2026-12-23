@@ -1,6 +1,6 @@
 # Zhmdff.Auth.Infrastructure
 
-**Version:** `4.3.0` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
+**Version:** `5.0.0` | **Target Frameworks:** `net6.0;net8.0;net10.0` | **License:** MIT
 
 EF Core data layer, repositories, services, mail senders, OAuth providers, and default security strategies for **Zhmdff.Auth**.
 
@@ -41,6 +41,6 @@ Design-time `dotnet ef` support (`BaseAuthDbContextFactory`) lives in the separa
 
 - **`Zhmdff.Auth.Core`** — Domain models, DTOs, interfaces, and options (referenced automatically).
 - **`Zhmdff.Auth`** — Full ASP.NET Core integration (Minimal API endpoints, middleware, JWT/CORS/rate-limit setup).
-- **`Zhmdff.Auth.Infrastructure.Design`** — Design-time `dotnet ef` tooling (`net8.0` only).
+- **`Zhmdff.Auth.Infrastructure.Design`** — Design-time `dotnet ef` tooling (`net8.0` and `net10.0`).
 
 For complete configuration reference and endpoint documentation, see the [`Zhmdff.Auth` README](https://www.nuget.org/packages/Zhmdff.Auth) or the [GitHub repository](https://github.com/zhmdff/AuthPackage).

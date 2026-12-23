@@ -346,13 +346,13 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/login` | Anonymous | `LoginRequest` | Supports email, username, or phone via `Identifier` |
 | `POST` | `/auth/refresh` | Cookie / Body | `RefreshRequest` (optional) | Rotates refresh token and returns new access token |
 | `POST` | `/auth/logout` | Anonymous | None | Revokes refresh token and clears cookie |
-| `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | Confirms linking a social login to an existing account. Wrong passwords count toward lockout; 2FA users get `RequiresTwoFactor` and no tokens |
+| `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | `LinkToken` from the social login plus the account's `Password`. The token works once, for 10 minutes. Wrong passwords count toward lockout; 2FA users get `RequiresTwoFactor` and an `MfaToken` |
 | `POST` | `/auth/change-password` | JWT | `ChangePasswordRequest` | Optionally revokes all other sessions |
 | `PUT` | `/auth/profile` | JWT | `UpdateProfileRequest` | Updates `FullName`, `ProfilePhotoUrl`, `PhoneNumber` |
-| `POST` | `/auth/link-social` | JWT | `LinkSocialRequest` | Links a social provider account |
 | `POST` | `/auth/unlink-social` | JWT | `UnlinkSocialRequest` | Unlinks a social provider account |
-| `POST` | `/auth/mfa/setup` | JWT | None | Initiates TOTP 2FA setup |
-| `POST` | `/auth/mfa/verify` | Anonymous | `MfaVerifyRequest` | Verifies TOTP code and issues tokens. Wrong codes count toward lockout |
+| `POST` | `/auth/mfa/setup` | JWT | None | Creates a TOTP secret. Refused when 2FA is already on |
+| `POST` | `/auth/mfa/enable` | JWT | `MfaEnableRequest` | Turns 2FA on after a correct code for the new secret |
+| `POST` | `/auth/mfa/verify` | Anonymous | `MfaVerifyRequest` | Finishes a login that answered `RequiresTwoFactor`: `MfaToken` plus `Code`. The token lives 5 minutes and ends after 5 wrong codes, which also count toward lockout |
 | `POST` | `/auth/device/login` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
 | `POST` | `/auth/device/forget` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
 | `POST` | `/auth/forgot-password` | Anonymous | `ForgotPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
@@ -360,6 +360,17 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/reset-password` | Anonymous | `ResetPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
 | `GET` | `/auth/{provider}` | Anonymous | Query: `returnUrl` | Starts OAuth flow for enabled providers |
 | `GET` | `/auth/{callbackPath}` | Anonymous | Query: `code`, `state` | Handles OAuth callback with one-time CSRF state |
+
+#### Where the web callback sends the browser
+
+| Result | Redirect |
+| :-- | :-- |
+| Logged in | `{returnUrl}` with the refresh cookie set |
+| The email already has an account | `{returnUrl}?error=link_required&provider=Google#link_token=...&email=...` |
+| 2FA is on | `{returnUrl}?error=mfa_required#mfa_token=...` |
+| Failed | `{returnUrl}?error=login_failed`, `invalid_state`, `missing_code` or `social_auth_error` |
+
+Read the values after `#`, then remove them from the address bar.
 
 ### Administration Endpoints (`/admin`)
 
@@ -415,10 +426,11 @@ All core strategies are registered with `TryAddScoped`. Register your custom imp
 - `ILockoutPolicy`
 - `IAuditLogger`
 - `IAuthEventHandler`
+- `IOneTimeTicketStore` (link tokens and 2FA login tokens)
 
-### Multi-Instance Permission Cache
+### Running Several Servers
 
-Register a distributed cache (e.g., Redis) **before** calling `AddAuthPackage`:
+The permission cache, OAuth state, link tokens and 2FA login tokens use `IDistributedCache`, which is the memory of one server by default. With two or more servers, register a shared cache (e.g., Redis) **before** calling `AddAuthPackage`, otherwise logins that hit another server fail:
 
 ```csharp
 builder.Services.AddStackExchangeRedisCache(opt => opt.Configuration = "localhost:6379");
@@ -443,6 +455,10 @@ Limitations on `net6.0`:
 ## Upgrading to 5.0.0
 
 - **`net10.0` target:** uses EF Core 10. Since EF Core 9, `Migrate()` stops with an error when the model has changes without a migration, so create the migration before starting the app.
+- **2FA login needs proof of the password step.** `/auth/login`, `/auth/confirm-link` and social login answer `RequiresTwoFactor` with an `MfaToken` and no `User`. Send `{ MfaToken, Code }` to `/auth/mfa/verify`; `UserId` is gone.
+- **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. The package has no route to turn 2FA off, so a user who changes phones needs your own admin action.
+- **Social linking uses a server-side token.** `/auth/confirm-link` takes `{ LinkToken, Password }`. `/auth/link-social` is removed, and `ProviderUserId` is gone from requests, responses, redirects and new audit entries.
+- **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has a new `EnableTwoFactorAsync`.
 - **`Zhmdff.Auth.Infrastructure.Design`** now has the same version number as the other packages.
 - **`Auth:Database:ExcludeSoftDeletedFromUniqueIndexes`** now also applies when you register the `DbContext` yourself. Before, it was ignored there and stayed `true`.
 

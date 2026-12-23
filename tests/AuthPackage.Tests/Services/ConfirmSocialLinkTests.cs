@@ -10,10 +10,16 @@ public sealed class ConfirmSocialLinkTests : IDisposable
 
     public void Dispose() => _host.Dispose();
 
-    private Task<AuthResult> ConfirmAsync(string password = SqliteAuthHost.Password, string email = Email) =>
-        _host.CallAsync(a => a.ConfirmSocialLinkAsync(
-            new ConfirmLinkRequest(Email: email, Password: password, Provider: "Google", ProviderUserId: "google-1"),
-            SqliteAuthHost.Metadata));
+    private async Task<string> GetLinkTokenAsync(string email = Email, string providerUserId = "google-1")
+    {
+        var result = await _host.CallAsync(a => a.SocialLoginAsync(
+            new SocialUserInfo { Provider = "Google", ProviderUserId = providerUserId, Email = email }, SqliteAuthHost.Metadata));
+        Assert.True(result.LinkRequired);
+        return result.LinkToken!;
+    }
+
+    private Task<AuthResult> ConfirmAsync(string token, string password = SqliteAuthHost.Password) =>
+        _host.CallAsync(a => a.ConfirmSocialLinkAsync(new ConfirmLinkRequest(token, password), SqliteAuthHost.Metadata));
 
     private Task<int> LinkCountAsync() => _host.DbAsync(db => db.UserSocialAccounts.CountAsync());
 
@@ -21,23 +27,26 @@ public sealed class ConfirmSocialLinkTests : IDisposable
     public async Task WrongPasswords_LockTheAccount_ForLoginToo()
     {
         await _host.CreateUserAsync(Email);
-        for (var i = 0; i < 5; i++) Assert.False((await ConfirmAsync("wrong")).Success);
+        var token = await GetLinkTokenAsync();
+        for (var i = 0; i < 5; i++) Assert.False((await ConfirmAsync(token, "wrong")).Success);
 
-        Assert.NotNull((await ConfirmAsync()).LockoutEnd);
+        Assert.NotNull((await ConfirmAsync(token)).LockoutEnd);
         Assert.NotNull((await _host.CallAsync(a => a.LoginAsync(
             new LoginRequest(Email, SqliteAuthHost.Password), SqliteAuthHost.Metadata))).LockoutEnd);
         Assert.Equal(0, await LinkCountAsync());
     }
 
     [Fact]
-    public async Task TwoFactorUser_GetsRequiresTwoFactor_AndNoTokens()
+    public async Task TwoFactorUser_GetsAnMfaToken_AndNoSessionOrUser()
     {
         await _host.CreateUserAsync(Email, u => u.TwoFactorEnabled = true);
 
-        var result = await ConfirmAsync();
+        var result = await ConfirmAsync(await GetLinkTokenAsync());
 
         Assert.True(result.Success);
         Assert.True(result.RequiresTwoFactor);
+        Assert.NotNull(result.MfaToken);
+        Assert.Null(result.User);
         Assert.Null(result.AccessToken);
         Assert.Null(result.RefreshToken);
         Assert.Equal(1, await LinkCountAsync());
@@ -48,34 +57,72 @@ public sealed class ConfirmSocialLinkTests : IDisposable
     [InlineData(true, true)]
     public async Task SuspendedOrDeletedUser_IsRefused(bool isActive, bool isDeleted)
     {
-        await _host.CreateUserAsync(Email, u => { u.IsActive = isActive; u.IsDeleted = isDeleted; });
+        var user = await _host.CreateUserAsync(Email);
+        var token = await GetLinkTokenAsync();
+        await _host.UpdateUserAsync(user.Id, u => { u.IsActive = isActive; u.IsDeleted = isDeleted; });
 
-        Assert.False((await ConfirmAsync()).Success);
+        Assert.False((await ConfirmAsync(token)).Success);
         Assert.Equal(0, await LinkCountAsync());
     }
 
-    [Fact]
-    public async Task UnknownEmail_AnswersLikeAWrongPassword()
+    [Theory]
+    [InlineData("made-up")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task WithoutAValidToken_TheCorrectPasswordLinksNothing(string? token)
     {
         await _host.CreateUserAsync(Email);
 
-        var wrongPassword = await ConfirmAsync("wrong");
-        var unknownEmail = await ConfirmAsync(email: "nobody@example.com");
-
-        Assert.Equal(wrongPassword.ErrorMessage, unknownEmail.ErrorMessage);
+        Assert.False((await ConfirmAsync(token!)).Success);
+        Assert.Equal(0, await LinkCountAsync());
     }
 
     [Fact]
     public async Task CorrectPassword_LinksAndLogsIn_AndClearsCounter()
     {
         var user = await _host.CreateUserAsync(Email);
-        await ConfirmAsync("wrong");
+        var token = await GetLinkTokenAsync();
+        var wrong = await ConfirmAsync(token, "wrong");
+        Assert.Null(wrong.User);
 
-        var result = await ConfirmAsync();
+        var result = await ConfirmAsync(token);
 
         Assert.True(result.Success, result.ErrorMessage);
         Assert.NotNull(result.AccessToken);
         Assert.Equal(1, await LinkCountAsync());
         Assert.Equal(0, (await _host.GetUserAsync(user.Id)).FailedLoginAttempts);
+    }
+
+    [Fact]
+    public async Task Token_WorksOnce()
+    {
+        await _host.CreateUserAsync(Email);
+        var token = await GetLinkTokenAsync();
+        Assert.True((await ConfirmAsync(token)).Success);
+
+        Assert.False((await ConfirmAsync(token)).Success);
+    }
+
+    [Fact]
+    public async Task Token_LinksOnlyTheAccountItWasMadeFor()
+    {
+        var owner = await _host.CreateUserAsync(Email);
+        await _host.CreateUserAsync("other@example.com", u => u.PasswordHash = BCrypt.Net.BCrypt.HashPassword("Other-Password1", 4));
+        var token = await GetLinkTokenAsync();
+
+        Assert.False((await ConfirmAsync(token, "Other-Password1")).Success);
+        Assert.True((await ConfirmAsync(token)).Success);
+
+        Assert.Equal(owner.Id, await _host.DbAsync(db => db.UserSocialAccounts.Select(s => s.UserId).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task AuditLog_DoesNotKeepTheProviderUserId()
+    {
+        await _host.CreateUserAsync(Email);
+        await ConfirmAsync(await GetLinkTokenAsync(providerUserId: "secret-provider-id"));
+
+        // Batch logging is on, so rows are still in the channel; both places must be clean.
+        Assert.DoesNotContain(_host.DrainAudit(), l => l.AdditionalData?.Contains("secret-provider-id") == true);
     }
 }

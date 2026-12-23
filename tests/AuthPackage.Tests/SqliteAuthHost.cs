@@ -55,7 +55,16 @@ public sealed class SqliteAuthHost : IDisposable
         return await call(scope.ServiceProvider.GetRequiredService<AuthDbContext<ZhmdffAuthUser>>());
     }
 
-    public Task<ZhmdffAuthUser> CreateUserAsync(string email, Action<ZhmdffAuthUser>? configure = null) => DbAsync(async db =>
+    public Task<ZhmdffAuthUser> CreateUserAsync(string email, Action<ZhmdffAuthUser>? configure = null) =>
+        DbAsync(db => AddUserAsync(db, email, configure));
+
+    public Task UpdateUserAsync(Guid id, Action<ZhmdffAuthUser> change) => DbAsync(async db =>
+    {
+        change(await db.Users.SingleAsync(u => u.Id == id));
+        return await db.SaveChangesAsync();
+    });
+
+    public static async Task<ZhmdffAuthUser> AddUserAsync(AuthDbContext<ZhmdffAuthUser> db, string email, Action<ZhmdffAuthUser>? configure = null)
     {
         var user = new ZhmdffAuthUser
         {
@@ -68,7 +77,16 @@ public sealed class SqliteAuthHost : IDisposable
         db.Users.Add(user);
         await db.SaveChangesAsync();
         return user;
-    });
+    }
+
+    /// <summary>Audit entries written so far that no background service has stored yet.</summary>
+    public List<AuditLog> DrainAudit()
+    {
+        var logs = new List<AuditLog>();
+        var reader = _services.GetRequiredService<System.Threading.Channels.Channel<AuditLog>>().Reader;
+        while (reader.TryRead(out var log)) logs.Add(log);
+        return logs;
+    }
 
     public Task<ZhmdffAuthUser> GetUserAsync(Guid id) => DbAsync(db => db.Users.AsNoTracking().SingleAsync(u => u.Id == id));
 

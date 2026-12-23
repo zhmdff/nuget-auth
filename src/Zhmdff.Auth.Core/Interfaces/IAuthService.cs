@@ -14,15 +14,20 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     /// <summary>Revokes the session and returns the userId of the session owner, or null if the token was not found.</summary>
     Task<Guid?> LogoutAsync(string refreshToken);
     Task<AuthResult> EmergencyLoginAsync(string emergencyKey, RequestMetadata metadata);
-    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null);
-    Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata);
+    /// <summary>Only pass data that the server checked with the provider itself, never values sent by a client.</summary>
+    Task<AuthResult> SocialLoginAsync(SocialUserInfo social, RequestMetadata metadata, ClaimsPrincipal? caller = null);
+    /// <summary>Only pass data that the server checked with the provider itself, never values sent by a client.</summary>
+    Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata);
     Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata);
     Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata);
     Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
     Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata);
     Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
-    Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+    /// <summary>Turns 2FA on for a logged-in user, after a correct code for the secret from SetupTwoFactorAsync.</summary>
+    Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+    /// <summary>Finishes a login that answered RequiresTwoFactor. The token proves the first step was passed.</summary>
+    Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata);
     Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata);
     Task<AuthResult> RedeemDeviceTrustTokenAsync(string deviceToken, RequestMetadata metadata);
     Task ForgetDeviceTrustTokenAsync(string deviceToken);
@@ -39,7 +44,11 @@ public record RequestMetadata(string? IpAddress, string? UserAgent);
 public class AuthResult : Result
 {
     public bool RequiresTwoFactor { get; set; }
+    /// <summary>With RequiresTwoFactor: send it back with the 2FA code to finish the login.</summary>
+    public string? MfaToken { get; set; }
     public bool LinkRequired { get; set; }
+    /// <summary>With LinkRequired: send it back with the account's password to link the social login.</summary>
+    public string? LinkToken { get; set; }
     public string? Email { get; set; }
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }

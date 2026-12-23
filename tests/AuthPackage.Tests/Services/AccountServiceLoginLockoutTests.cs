@@ -60,6 +60,7 @@ public class AccountServiceLoginLockoutTests
             deps,
             tokenService.Object,
             registrationPolicy.Object,
+            new Mock<IOneTimeTicketStore>().Object,
             new Mock<ILogger<AccountService<TestUser>>>().Object);
     }
 

@@ -6,8 +6,8 @@ public interface IAccountService<TUser> where TUser : BaseAuthUser, new()
 {
     Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null);
     Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata);
-    Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null);
-    Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata);
+    Task<AuthResult> SocialLoginAsync(SocialUserInfo social, RequestMetadata metadata, ClaimsPrincipal? caller = null);
+    Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata);
     Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata);
     Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata);
     Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata);
@@ -42,7 +42,8 @@ public interface ITokenService<TUser> where TUser : BaseAuthUser, new()
 public interface IMfaService<TUser> where TUser : BaseAuthUser, new()
 {
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
-    Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+    Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
+    Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata);
 }
 
 public interface IResetService<TUser> where TUser : BaseAuthUser, new()

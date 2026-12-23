@@ -28,11 +28,11 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     public Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
         => _accountService.LoginAsync(request, metadata);
 
-    public Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
-        => _accountService.SocialLoginAsync(provider, providerUserId, email, fullName, metadata, caller);
+    public Task<AuthResult> SocialLoginAsync(SocialUserInfo social, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+        => _accountService.SocialLoginAsync(social, metadata, caller);
 
-    public Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
-        => _accountService.LinkSocialAccountAsync(userId, provider, providerUserId, email, metadata);
+    public Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata)
+        => _accountService.LinkSocialAccountAsync(userId, social, metadata);
 
     public Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
         => _accountService.ConfirmSocialLinkAsync(request, metadata);
@@ -58,8 +58,11 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     public Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
         => _mfaService.SetupTwoFactorAsync(userId, metadata);
 
-    public Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
-        => _mfaService.VerifyTwoFactorAsync(userId, code, metadata);
+    public Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+        => _mfaService.EnableTwoFactorAsync(userId, code, metadata);
+
+    public Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
+        => _mfaService.VerifyTwoFactorAsync(mfaToken, code, metadata);
 
     public Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
         => _accountService.UpdateProfileAsync(userId, request, metadata);

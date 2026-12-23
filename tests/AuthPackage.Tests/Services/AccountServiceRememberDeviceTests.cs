@@ -61,6 +61,7 @@ public class AccountServiceRememberDeviceTests : IDisposable
             deps,
             _tokenService.Object,
             new Mock<IRegistrationPolicy<TestUser>>().Object,
+            new Mock<IOneTimeTicketStore>().Object,
             new Mock<ILogger<AccountService<TestUser>>>().Object);
     }
 

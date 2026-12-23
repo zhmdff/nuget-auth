@@ -54,34 +54,36 @@ public class AccountServiceLoggingDecorator<TUser> : IAccountService<TUser> wher
             metadata.UserAgent,
             request.Identifier);
 
-        // Sanitize: If 2FA is required, we can choose to strip User if it's too sensitive.
-        // For now, keeping it as it's common to personalize the 2FA screen.
+        return HideUserUntilLoggedIn(result);
+    }
 
+    // LEAK PREVENTION: the inner services return User so the attempt is audited; the client gets it only after the last step.
+    internal static AuthResult HideUserUntilLoggedIn(AuthResult result)
+    {
+        if (!result.Success || result.RequiresTwoFactor) result.User = null;
         return result;
     }
 
-    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+    public async Task<AuthResult> SocialLoginAsync(SocialUserInfo social, RequestMetadata metadata, ClaimsPrincipal? caller = null)
     {
-        var result = await _inner.SocialLoginAsync(provider, providerUserId, email, fullName, metadata, caller);
+        var result = await _inner.SocialLoginAsync(social, metadata, caller);
 
         var details = new Dictionary<string, string?>
         {
-            ["Provider"] = provider,
-            ["ProviderUserId"] = providerUserId
+            ["Provider"] = social.Provider
         };
 
-        await _auditLogger.LogAsync("SocialLogin", result.Success, "User", result.User?.Id.ToString(), result.ErrorMessage, result.User?.Id, metadata.IpAddress, metadata.UserAgent, email, details);
-        return result;
+        await _auditLogger.LogAsync("SocialLogin", result.Success, "User", result.User?.Id.ToString(), result.ErrorMessage, result.User?.Id, metadata.IpAddress, metadata.UserAgent, social.Email, details);
+        return HideUserUntilLoggedIn(result);
     }
 
-    public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
+    public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata)
     {
-        var result = await _inner.LinkSocialAccountAsync(userId, provider, providerUserId, email, metadata);
+        var result = await _inner.LinkSocialAccountAsync(userId, social, metadata);
 
         var details = new Dictionary<string, string?>
         {
-            ["Provider"] = provider,
-            ["ProviderUserId"] = providerUserId
+            ["Provider"] = social.Provider
         };
 
         await _auditLogger.LogAsync(
@@ -93,7 +95,7 @@ public class AccountServiceLoggingDecorator<TUser> : IAccountService<TUser> wher
             userId,
             metadata.IpAddress,
             metadata.UserAgent,
-            email,
+            social.Email,
             details);
 
         return result;
@@ -102,12 +104,6 @@ public class AccountServiceLoggingDecorator<TUser> : IAccountService<TUser> wher
     public async Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
     {
         var result = await _inner.ConfirmSocialLinkAsync(request, metadata);
-
-        var details = new Dictionary<string, string?>
-        {
-            ["Provider"] = request.Provider,
-            ["ProviderUserId"] = request.ProviderUserId
-        };
 
         await _auditLogger.LogAsync(
             "SocialAccountLinkedAfterConfirmation",
@@ -118,10 +114,9 @@ public class AccountServiceLoggingDecorator<TUser> : IAccountService<TUser> wher
             result.User?.Id,
             metadata.IpAddress,
             metadata.UserAgent,
-            request.Email,
-            details);
+            result.User?.Email);
 
-        return result;
+        return HideUserUntilLoggedIn(result);
     }
 
     public async Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata)
@@ -345,21 +340,38 @@ public class MfaServiceLoggingDecorator<TUser> : IMfaService<TUser> where TUser 
         return result;
     }
 
-    public async Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
+    public async Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
     {
-        var result = await _inner.VerifyTwoFactorAsync(userId, code, metadata);
-        
+        var result = await _inner.EnableTwoFactorAsync(userId, code, metadata);
+
         await _auditLogger.LogAsync(
-            "TwoFactorVerify", 
-            result.Success, 
-            "User", 
-            userId.ToString(), 
-            result.ErrorMessage, 
-            userId, 
-            metadata.IpAddress, 
+            "TwoFactorEnabled",
+            result.Success,
+            "User",
+            userId.ToString(),
+            result.ErrorMessage,
+            userId,
+            metadata.IpAddress,
             metadata.UserAgent);
 
         return result;
+    }
+
+    public async Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
+    {
+        var result = await _inner.VerifyTwoFactorAsync(mfaToken, code, metadata);
+
+        await _auditLogger.LogAsync(
+            "TwoFactorVerify",
+            result.Success,
+            "User",
+            result.User?.Id.ToString(),
+            result.ErrorMessage,
+            result.User?.Id,
+            metadata.IpAddress,
+            metadata.UserAgent);
+
+        return AccountServiceLoggingDecorator<TUser>.HideUserUntilLoggedIn(result);
     }
 }
 

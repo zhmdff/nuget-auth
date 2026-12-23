@@ -12,16 +12,19 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
     private readonly IRegistrationPolicy<TUser> _registrationPolicy;
     private readonly IAuditLogger _auditLogger;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IOneTimeTicketStore _tickets;
 
     public AccountService(
         AuthServiceDependencies<TUser> deps,
         ITokenService<TUser> tokenService,
         IRegistrationPolicy<TUser> registrationPolicy,
+        IOneTimeTicketStore tickets,
         ILogger<AccountService<TUser>> logger) : base(deps, logger)
     {
         _deps = deps;
         _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
         _registrationPolicy = registrationPolicy ?? throw new ArgumentNullException(nameof(registrationPolicy));
+        _tickets = tickets ?? throw new ArgumentNullException(nameof(tickets));
         _lockoutPolicy = deps.LockoutPolicy;
         _auditLogger = deps.AuditLogger;
         _refreshTokenRepository = deps.RefreshTokenRepository;
@@ -112,7 +115,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
 
         // With 2FA the counter is cleared by MfaService after a correct code; clearing it here would let
         // anyone who has the password guess codes without limit.
-        if (user.TwoFactorEnabled) return new AuthResult { Success = true, RequiresTwoFactor = true, User = UserDto.FromUser(user, null) };
+        if (user.TwoFactorEnabled) return await RequireTwoFactorAsync(user);
 
         _lockoutPolicy.ResetAttempts(user);
         var loginResult = await _tokenService.ProcessLoginAsync(user, metadata, "Login");
@@ -124,7 +127,15 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         return loginResult;
     }
 
-    public async Task<AuthResult> SocialLoginAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+    private async Task<AuthResult> RequireTwoFactorAsync(TUser user) => new()
+    {
+        Success = true,
+        RequiresTwoFactor = true,
+        MfaToken = await _tickets.CreateAsync(MfaTicket.Purpose, new MfaTicket(user.Id, DateTime.UtcNow + MfaTicket.Life), MfaTicket.Life),
+        User = UserDto.FromUser(user, null)
+    };
+
+    public async Task<AuthResult> SocialLoginAsync(SocialUserInfo social, RequestMetadata metadata, ClaimsPrincipal? caller = null)
     {
         // If already logged in, link instead of login
         if (caller?.Identity?.IsAuthenticated == true)
@@ -132,101 +143,107 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             var userIdStr = caller.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (Guid.TryParse(userIdStr, out var callerId))
             {
-                return await LinkSocialAccountAsync(callerId, provider, providerUserId, email, metadata);
+                return await LinkSocialAccountAsync(callerId, social, metadata);
             }
         }
 
-        var user = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
+        var user = await _userRepository.GetBySocialProviderAsync(social.Provider, social.ProviderUserId);
 
         if (user == null)
         {
             // Industry standard: If user with this email exists but social isn't linked, require confirmation
-            if (!string.IsNullOrEmpty(email))
+            if (!string.IsNullOrEmpty(social.Email))
             {
-                var existingUser = await _userRepository.GetByIdentifierAsync(email);
+                var existingUser = await _userRepository.GetByIdentifierAsync(social.Email);
                 if (existingUser != null)
                 {
-                    return new AuthResult { Success = false, LinkRequired = true, Email = email };
+                    var linkToken = await _tickets.CreateAsync(SocialLinkTicket.Purpose, new SocialLinkTicket(existingUser.Id, social), SocialLinkTicket.Life);
+                    return new AuthResult { Success = false, LinkRequired = true, LinkToken = linkToken, Email = social.Email };
                 }
             }
 
-            var registrationResult = await ProvisionSocialUserAsync(provider, providerUserId, email, fullName, metadata);
+            var registrationResult = await ProvisionSocialUserAsync(social.Provider, social.ProviderUserId, social.Email ?? "", social.FullName, metadata);
             if (!registrationResult.Success) return new AuthResult { Success = false, ErrorMessage = registrationResult.ErrorMessage };
 
-            user = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
+            user = await _userRepository.GetBySocialProviderAsync(social.Provider, social.ProviderUserId);
         }
 
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "Account login/creation failed" };
         if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
         if (user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
 
-        if (user.TwoFactorEnabled) return new AuthResult { Success = true, RequiresTwoFactor = true, User = UserDto.FromUser(user, null) };
+        if (user.TwoFactorEnabled) return await RequireTwoFactorAsync(user);
 
         return await _tokenService.ProcessLoginAsync(user, metadata, "SocialLogin");
     }
 
-    public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, string provider, string providerUserId, string? email, RequestMetadata metadata)
+    public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
-        if (user.SocialAccounts.Any(sa => sa.Provider == provider && sa.ProviderUserId == providerUserId))
+        if (user.SocialAccounts.Any(sa => sa.Provider == social.Provider && sa.ProviderUserId == social.ProviderUserId))
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
 
         // Check if this social account is already linked to ANOTHER user
-        var existingOther = await _userRepository.GetBySocialProviderAsync(provider, providerUserId);
+        var existingOther = await _userRepository.GetBySocialProviderAsync(social.Provider, social.ProviderUserId);
         if (existingOther != null)
             return new AuthResult { Success = false, ErrorMessage = "This social account is already linked to another user." };
 
-        user.SocialAccounts.Add(new UserSocialAccount
-        {
-            Provider = provider,
-            ProviderUserId = providerUserId,
-            Email = email,
-            LinkedAt = DateTime.UtcNow
-        });
+        user.SocialAccounts.Add(NewSocialAccount(social));
 
-        await _auditLogger.LogAsync("SocialAccountLinked", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = provider }, false);
+        await _auditLogger.LogAsync("SocialAccountLinked", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = social.Provider }, false);
         await _unitOfWork.SaveChangesAsync();
 
         return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
     }
 
+    private static UserSocialAccount NewSocialAccount(SocialUserInfo social) => new()
+    {
+        Provider = social.Provider,
+        ProviderUserId = social.ProviderUserId,
+        Email = social.Email,
+        LinkedAt = DateTime.UtcNow
+    };
+
     public async Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
     {
         const string failed = "Link confirmation failed.";
 
-        var user = await _userRepository.GetByIdentifierAsync(request.Email);
+        var validation = ValidateRequest<ConfirmLinkRequest, AuthResult>(request);
+        if (!validation.Success) return validation;
+
+        var ticket = await _tickets.ReadAsync<SocialLinkTicket>(SocialLinkTicket.Purpose, request.LinkToken);
+        if (ticket == null) return new AuthResult { Success = false, ErrorMessage = "The link request expired. Sign in with the provider again." };
+        var social = ticket.Social;
+
+        var user = await _userRepository.GetByIdAsync(ticket.UserId);
         if (user == null || user.IsDeleted || !user.IsActive) return new AuthResult { Success = false, ErrorMessage = failed };
         if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
 
         // Security check: verify password before linking to prevent takeover
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
-            await _deps.RecordFailedAttemptAsync(user, metadata, request.Email, "Consecutive failed link confirmations");
-            return new AuthResult { Success = false, ErrorMessage = failed };
+            await _deps.RecordFailedAttemptAsync(user, metadata, user.Email, "Consecutive failed link confirmations");
+            return new AuthResult { Success = false, ErrorMessage = failed, User = UserDto.FromUser(user, null) };
         }
 
+        await _tickets.RemoveAsync(SocialLinkTicket.Purpose, request.LinkToken);
+
         // Check if this social account is already linked to ANOTHER user
-        var existingOther = await _userRepository.GetBySocialProviderAsync(request.Provider, request.ProviderUserId);
+        var existingOther = await _userRepository.GetBySocialProviderAsync(social.Provider, social.ProviderUserId);
         if (existingOther != null)
             return new AuthResult { Success = false, ErrorMessage = "This social account is already linked to another user." };
 
-        user.SocialAccounts.Add(new UserSocialAccount
-        {
-            Provider = request.Provider,
-            ProviderUserId = request.ProviderUserId,
-            Email = request.Email,
-            LinkedAt = DateTime.UtcNow
-        });
+        user.SocialAccounts.Add(NewSocialAccount(social));
 
         // Audit log staged before save (AuditLogger internally calls SaveChangesAsync which will save both)
-        await _auditLogger.LogAsync("SocialAccountLinkedAfterConfirmation", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = request.Provider }, false);
+        await _auditLogger.LogAsync("SocialAccountLinkedAfterConfirmation", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = social.Provider }, false);
 
         // Final save just in case AuditLogger didn't save or failed to commit the full state
         await _unitOfWork.SaveChangesAsync();
 
-        if (user.TwoFactorEnabled) return new AuthResult { Success = true, RequiresTwoFactor = true, User = UserDto.FromUser(user, null) };
+        if (user.TwoFactorEnabled) return await RequireTwoFactorAsync(user);
 
         _lockoutPolicy.ResetAttempts(user);
         var loginResult = await _tokenService.ProcessLoginAsync(user, metadata, "SocialLoginConfirmed");

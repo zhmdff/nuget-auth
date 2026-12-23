@@ -66,6 +66,7 @@ public class AccountServiceRegistrationTests
             deps,
             _tokenService.Object,
             new DefaultRegistrationPolicy<TestUser>(options.Value.Register, options, permissionResolver),
+            new Mock<IOneTimeTicketStore>().Object,
             new Mock<ILogger<AccountService<TestUser>>>().Object);
     }
 
