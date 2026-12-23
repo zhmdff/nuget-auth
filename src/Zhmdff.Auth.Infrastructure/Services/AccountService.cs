@@ -188,7 +188,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         }
 
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "Account login/creation failed" };
-        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
+        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive", User = UserDto.FromUser(user, null) };
         if (user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
 
         await _userRepository.LoadSocialAccountsAsync(user);
@@ -256,8 +256,9 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         var social = ticket.Social;
 
         var user = await _userRepository.GetByIdAsync(ticket.UserId);
-        if (user == null || user.IsDeleted || !user.IsActive) return new AuthResult { Success = false, ErrorMessage = failed };
-        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+        if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = failed };
+        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = failed, User = UserDto.FromUser(user, null) };
+        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd, User = UserDto.FromUser(user, null) };
 
         // Security check: verify password before linking to prevent takeover
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))

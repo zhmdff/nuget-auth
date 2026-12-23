@@ -554,6 +554,7 @@ Limitations on `net6.0`:
   WHERE id IN (SELECT user_id FROM user_social_accounts WHERE provider IN ('GitHub', 'Facebook'));
   ```
 
+- **`returnUrl` paths work on Linux.** There, `/auth/google?returnUrl=/dashboard` always ended at `Auth:FrontendUrl` without the path.
 - **Linked accounts are loaded.** `User.SocialAccounts` is filled in login and refresh responses, `/auth/unlink-social` works, and users with only a social login can add a password through `/auth/forgot-password`.
 - **`Solo` mode:** when only one of `Auth:SuperAdmin:Email` and `Auth:SuperAdmin:Username` was set, users without a value in the other field passed as SuperAdmin at login. An empty setting now matches nobody.
 - **Own `IPasswordResetOtpRepository`:** `GetLatestValidByUserIdAsync`, `InvalidateAllForUserAsync` and `CountCreatedSinceAsync` take an `OtpPurpose` and must filter by it.

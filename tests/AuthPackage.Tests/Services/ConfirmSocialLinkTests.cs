@@ -37,6 +37,33 @@ public sealed class ConfirmSocialLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task RefusedAttempts_AreLoggedWithTheUser_ButDoNotReturnThem()
+    {
+        var user = await _host.CreateUserAsync(Email);
+        await _host.DbAsync(async db =>
+        {
+            db.UserSocialAccounts.Add(new UserSocialAccount { UserId = user.Id, Provider = "Google", ProviderUserId = "linked" });
+            return await db.SaveChangesAsync();
+        });
+        var token = await GetLinkTokenAsync();
+        await _host.UpdateUserAsync(user.Id, u => u.LockoutEnd = DateTime.UtcNow.AddMinutes(5));
+        var locked = await ConfirmAsync(token);
+        await _host.UpdateUserAsync(user.Id, u => u.IsActive = false);
+        var inactive = await ConfirmAsync(token);
+        _host.DrainAudit();
+        var social = await _host.CallAsync(a => a.SocialLoginAsync(
+            new SocialUserInfo { Provider = "Google", ProviderUserId = "linked", Email = "relay@example.com" }, SqliteAuthHost.Metadata));
+
+        Assert.All(new[] { locked, inactive, social }, r => { Assert.False(r.Success); Assert.Null(r.User); });
+        Assert.Equal(user.Id, Assert.Single(_host.DrainAudit()).UserId);
+
+        await ConfirmAsync(token);
+        await _host.UpdateUserAsync(user.Id, u => u.IsActive = true);
+        await ConfirmAsync(token);
+        Assert.Equal(new Guid?[] { user.Id, user.Id }, _host.DrainAudit().Select(l => l.UserId));
+    }
+
+    [Fact]
     public async Task TwoFactorUser_GetsAnMfaToken_AndNoSessionOrUser()
     {
         await _host.CreateUserAsync(Email, u => u.TwoFactorEnabled = true);

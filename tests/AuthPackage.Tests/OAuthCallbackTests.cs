@@ -48,6 +48,20 @@ public class OAuthCallbackTests
         Assert.DoesNotContain("old", location.Fragment);
     }
 
+    [Theory]
+    [InlineData("/login?a=1", "https://app.example.com/login?a=1")]
+    [InlineData("https://app.example.com/x", "https://app.example.com/x")]
+    [InlineData("https://evil.example/x", "https://app.example.com")]
+    [InlineData("//evil.example/x", "https://app.example.com")]
+    [InlineData("/\\evil.example/x", "https://app.example.com")]
+    [InlineData("login", "https://app.example.com")]
+    [InlineData("/login", "/login", "")]
+    [InlineData("/\t/evil.example/x", "/", "")]
+    [InlineData("//evil.example/x", "/", "")]
+    [InlineData("/\\evil.example/x", "/", "")]
+    public void ReturnUrl_StaysOnTheFrontend(string returnUrl, string expected, string frontendUrl = "https://app.example.com/") =>
+        Assert.Equal(expected, AuthEndpointExtensions.GetFinalRedirectUrl(returnUrl, new AuthPackageOptions { FrontendUrl = frontendUrl }));
+
     [Fact]
     public async Task LinkSocialRoute_IsGone()
     {

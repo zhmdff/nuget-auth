@@ -469,11 +469,17 @@ public static class AuthEndpointExtensions
         return Results.Redirect($"{url}{(url.Contains('?') ? "&" : "?")}error={error}{query}{(fragment == null ? oldFragment : "#" + fragment)}");
     }
 
-    private static string GetFinalRedirectUrl(string? returnUrl, AuthPackageOptions opt)
+    internal static string GetFinalRedirectUrl(string? returnUrl, AuthPackageOptions opt)
     {
         var baseUrl = string.IsNullOrWhiteSpace(opt.FrontendUrl) ? "/" : opt.FrontendUrl.TrimEnd('/');
 
-        if (string.IsNullOrEmpty(returnUrl)) return baseUrl;
+        // Browsers remove tabs and line breaks, which would turn "/<tab>/host" into "//host".
+        if (string.IsNullOrEmpty(returnUrl) || returnUrl.Any(char.IsControl)) return baseUrl;
+
+        // Before the absolute check, because on Linux .NET reads "/path" as an absolute file path.
+        // Browsers read "//host" and "/\\host" as another site.
+        if (returnUrl[0] == '/' && !returnUrl.StartsWith("//", StringComparison.Ordinal) && !returnUrl.StartsWith("/\\", StringComparison.Ordinal))
+            return baseUrl == "/" ? returnUrl : $"{baseUrl}{returnUrl}";
 
         if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var uri))
         {
@@ -486,11 +492,6 @@ public static class AuthEndpointExtensions
                 }
             }
             return baseUrl;
-        }
-
-        if (returnUrl.StartsWith('/'))
-        {
-            return baseUrl == "/" ? returnUrl : $"{baseUrl}{returnUrl}";
         }
 
         return baseUrl;
