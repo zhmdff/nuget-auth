@@ -183,7 +183,7 @@ public static class AuthInfrastructureServiceCollectionExtensions
 
         services.AddHttpClient();
         services.TryAddSingleton<ProviderTokenProtector>();
-        services.TryAddSingleton<SocialIdTokenValidator>(_ => new SocialIdTokenValidator());
+        services.TryAddSingleton<SocialIdTokenValidator>();
         services.TryAddScoped<AppleTokenClient>();
         services.TryAddScoped<ISocialTokenVerifier, SocialTokenVerifier>();
 

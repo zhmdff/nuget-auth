@@ -46,7 +46,7 @@ public sealed class SocialProviderFake : HttpMessageHandler, IHttpClientFactory
         var configuration = new OpenIdConnectConfiguration();
         configuration.SigningKeys.Add(Key);
         var keys = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
-        services.AddSingleton(new SocialIdTokenValidator(keys, keys));
+        services.AddSingleton(new SocialIdTokenValidator(keys, keys, Microsoft.Extensions.Logging.Abstractions.NullLogger<SocialIdTokenValidator>.Instance));
         services.AddSingleton<IHttpClientFactory>(this);
     }
 

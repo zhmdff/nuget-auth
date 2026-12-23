@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -11,15 +12,18 @@ public class SocialIdTokenValidator
 {
     private readonly BaseConfigurationManager _google;
     private readonly BaseConfigurationManager _apple;
+    private readonly ILogger<SocialIdTokenValidator> _logger;
 
-    public SocialIdTokenValidator() : this(
+    public SocialIdTokenValidator(ILogger<SocialIdTokenValidator> logger) : this(
         Keys("https://accounts.google.com/.well-known/openid-configuration"),
-        Keys("https://appleid.apple.com/.well-known/openid-configuration"))
+        Keys("https://appleid.apple.com/.well-known/openid-configuration"),
+        logger)
     {
     }
 
-    internal SocialIdTokenValidator(BaseConfigurationManager google, BaseConfigurationManager apple)
+    internal SocialIdTokenValidator(BaseConfigurationManager google, BaseConfigurationManager apple, ILogger<SocialIdTokenValidator> logger)
     {
+        _logger = logger;
         _google = google;
         _apple = apple;
     }
@@ -33,7 +37,7 @@ public class SocialIdTokenValidator
     public Task<ClaimsIdentity?> ValidateAppleAsync(string? idToken, string audience) =>
         ValidateAsync(_apple, idToken, new[] { audience }, "https://appleid.apple.com");
 
-    private static async Task<ClaimsIdentity?> ValidateAsync(
+    private async Task<ClaimsIdentity?> ValidateAsync(
         BaseConfigurationManager keys, string? idToken, IReadOnlyCollection<string> audiences, params string[] issuers)
     {
         if (string.IsNullOrEmpty(idToken) || audiences.Count == 0 || audiences.Any(string.IsNullOrWhiteSpace)) return null;
@@ -46,6 +50,10 @@ public class SocialIdTokenValidator
             ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 },
             ClockSkew = TimeSpan.FromMinutes(2)
         });
-        return result.IsValid ? result.ClaimsIdentity : null;
+        if (result.IsValid) return result.ClaimsIdentity;
+
+        // Also covers a wrong audience in the settings and a server that cannot reach the provider.
+        _logger.LogWarning("ID token from {Issuer} refused: {Reason}", issuers[0], result.Exception?.Message);
+        return null;
     }
 }
