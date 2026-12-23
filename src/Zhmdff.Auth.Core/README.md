@@ -1,6 +1,6 @@
 # Zhmdff.Auth.Core
 
-**Version:** `4.2.1` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
+**Version:** `4.3.0` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
 
 Core domain models, DTOs, interfaces, configuration options, and utilities for the **Zhmdff.Auth** ecosystem.
 

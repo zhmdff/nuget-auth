@@ -5,6 +5,7 @@ namespace Zhmdff.Auth;
 
 public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, new()
 {
+    private readonly AuthServiceDependencies<TUser> _deps;
     private readonly IUserRepository<TUser> _userRepository;
     private readonly ITokenService<TUser> _tokenService;
     private readonly IUnitOfWork<TUser> _unitOfWork;
@@ -16,6 +17,7 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
         AuthServiceDependencies<TUser> deps,
         ITokenService<TUser> tokenService)
     {
+        _deps = deps;
         _userRepository = deps.UserRepository;
         _unitOfWork = deps.UnitOfWork;
         _auditLogger = deps.AuditLogger;
@@ -47,7 +49,9 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
     public async Task<AuthResult> VerifyTwoFactorAsync(Guid userId, string code, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
-        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
+        if (_deps.LockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
 
         if (string.IsNullOrEmpty(user.TwoFactorSecret)) return new AuthResult { Success = false, ErrorMessage = "Two-factor authentication is not set up for this user" };
 
@@ -72,9 +76,11 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
                     user.Email ?? user.UserName);
             }
 
+            _deps.LockoutPolicy.ResetAttempts(user);
             return await _tokenService.ProcessLoginAsync(user, metadata, "TwoFactorLogin");
         }
 
+        await _deps.RecordFailedAttemptAsync(user, metadata, user.Email ?? user.UserName, "Consecutive failed 2FA codes");
         return new AuthResult { Success = false, ErrorMessage = "Invalid 2FA code" };
     }
 }

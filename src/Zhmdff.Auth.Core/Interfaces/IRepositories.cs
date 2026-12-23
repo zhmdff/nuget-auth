@@ -79,6 +79,15 @@ public interface IPasswordResetOtpRepository
     Task<PasswordResetOtp?> GetLatestValidByUserIdAsync(Guid userId);
     /// <summary>Marks all existing OTPs for a user as used (called before issuing a new one).</summary>
     Task InvalidateAllForUserAsync(Guid userId);
+    /// <summary>
+    /// Atomically counts one check against the OTP, before the code is compared. False when the OTP is used or
+    /// out of attempts; the code must then not be compared at all.
+    /// </summary>
+    Task<bool> TryUseAttemptAsync(Guid id, int maxAttempts);
+    /// <summary>Gives back an attempt taken by <see cref="TryUseAttemptAsync"/> after the code turned out correct.</summary>
+    Task ReleaseAttemptAsync(Guid id);
+    /// <summary>Number of OTPs created for a user since the given time, used or not.</summary>
+    Task<int> CountCreatedSinceAsync(Guid userId, DateTime since);
     Task DeleteExpiredAsync(DateTime before);
 }
 

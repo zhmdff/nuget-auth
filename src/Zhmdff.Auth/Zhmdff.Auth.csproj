@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Zhmdff.Auth</PackageId>
-    <Version>4.2.1</Version>
+    <Version>4.3.0</Version>
     <Authors>Mahmud Ahmadov</Authors>
     <Company>Zhmdff</Company>
     <Product>Zhmdff Authentication</Product>

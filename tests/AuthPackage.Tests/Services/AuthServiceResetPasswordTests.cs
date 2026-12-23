@@ -13,7 +13,6 @@ namespace Zhmdff.Auth.Tests.Services;
 public class AuthServiceResetPasswordTests : IDisposable
 {
     private readonly Mock<IUserRepository<TestUser>> _userRepo = new();
-    private readonly Mock<IPasswordResetOtpRepository> _otpRepo = new();
     private readonly Mock<IPasswordHasher> _passHash = new();
     private readonly Mock<IAuthEventHandler> _events = new();
     private readonly Mock<ITokenService<TestUser>> _tokenService = new();
@@ -47,6 +46,12 @@ public class AuthServiceResetPasswordTests : IDisposable
         }
     }
 
+    private async Task AddOtpAsync(PasswordResetOtp otp)
+    {
+        _context.PasswordResetOtps.Add(otp);
+        await _context.SaveChangesAsync();
+    }
+
     private ResetService<TestUser> CreateService()
     {
         var passHistoryRepo = new Mock<IPasswordHistoryRepository>();
@@ -55,7 +60,7 @@ public class AuthServiceResetPasswordTests : IDisposable
         var deps = new AuthServiceDependencies<TestUser>(
             _userRepo.Object,
             new RefreshTokenRepository<TestUser>(_context),
-            _otpRepo.Object,
+            new PasswordResetOtpRepository<TestUser>(_context),
             passHistoryRepo.Object,
             new Mock<IRoleRepository>().Object,
             new Mock<IAuditLogger>().Object,
@@ -82,10 +87,10 @@ public class AuthServiceResetPasswordTests : IDisposable
         var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com", PasswordHash = "old" };
         var rawOtp = "123456";
         var otpHash = OtpHelper.HashOtp(rawOtp, user.Id.ToString());
-        var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = otpHash };
+        var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = otpHash, ExpiresAt = DateTime.UtcNow.AddMinutes(10) };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync(user.Email)).ReturnsAsync(user);
-        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otp);
+        await AddOtpAsync(otp);
         _passHash.Setup(h => h.HashPassword("NewStrongPass123!")).Returns("new_hash");
         _passHash.Setup(h => h.VerifyPassword("NewStrongPass123!", It.IsAny<string>())).Returns(false);
 
@@ -125,10 +130,10 @@ public class AuthServiceResetPasswordTests : IDisposable
         // Arrange
         var service = CreateService();
         var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com" };
-        var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = "different_hash" };
+        var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = "different_hash", ExpiresAt = DateTime.UtcNow.AddMinutes(10) };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync(user.Email)).ReturnsAsync(user);
-        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otp);
+        await AddOtpAsync(otp);
 
         var request = new ResetPasswordRequest(user.Email, "111111", "NewPass123!");
         var meta = new RequestMetadata("127.0.0.1", "test");
@@ -150,10 +155,10 @@ public class AuthServiceResetPasswordTests : IDisposable
         var user = new TestUser { Id = Guid.NewGuid(), Email = "test@example.com" };
         var rawOtp = "123456";
         var otpHash = OtpHelper.HashOtp(rawOtp, user.Id.ToString());
-        var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = otpHash };
+        var otp = new PasswordResetOtp { UserId = user.Id, OtpHash = otpHash, ExpiresAt = DateTime.UtcNow.AddMinutes(10) };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync(user.Email)).ReturnsAsync(user);
-        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otp);
+        await AddOtpAsync(otp);
 
         var request = new ResetPasswordRequest(user.Email, rawOtp, "weak");
         var meta = new RequestMetadata("127.0.0.1", "test");
@@ -180,7 +185,7 @@ public class AuthServiceResetPasswordTests : IDisposable
         };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync("test@example.com")).ReturnsAsync(user);
-        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otpEntry);
+        await AddOtpAsync(otpEntry);
 
         // 5 bad guesses
         for (int i = 0; i < 5; i++)
@@ -190,8 +195,14 @@ public class AuthServiceResetPasswordTests : IDisposable
                 new RequestMetadata(null, null));
         }
 
-        Assert.True(otpEntry.IsUsed);
+        // The counter changes in the database only
+        await _context.Entry(otpEntry).ReloadAsync();
         Assert.Equal(5, otpEntry.AttemptCount);
+
+        var result = await service.VerifyResetCodeAsync(
+            new VerifyResetCodeRequest("test@example.com", "999999"),
+            new RequestMetadata(null, null));
+        Assert.False(result.Success);
     }
 
     [Fact]
@@ -209,7 +220,7 @@ public class AuthServiceResetPasswordTests : IDisposable
         };
 
         _userRepo.Setup(r => r.GetByIdentifierAsync("test@example.com")).ReturnsAsync(user);
-        _otpRepo.Setup(r => r.GetLatestValidByUserIdAsync(user.Id)).ReturnsAsync(otpEntry);
+        await AddOtpAsync(otpEntry);
 
         var result = await service.VerifyResetCodeAsync(
             new VerifyResetCodeRequest("test@example.com", rawOtp),

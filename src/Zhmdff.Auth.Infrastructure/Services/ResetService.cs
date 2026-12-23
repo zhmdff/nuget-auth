@@ -8,6 +8,8 @@ namespace Zhmdff.Auth;
 
 public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> where TUser : BaseAuthUser, new()
 {
+    private const int MaxCodesPerDay = 5;
+
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IPasswordResetOtpRepository _otpRepository;
     private readonly IMailSender _mailSender;
@@ -58,6 +60,10 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
             return new AuthResult { Success = true, ErrorMessage = successMessage };
         }
 
+        // Every new code brings fresh attempts, so the number of codes needs a limit too.
+        if (await _otpRepository.CountCreatedSinceAsync(user.Id, DateTime.UtcNow.AddDays(-1)) >= MaxCodesPerDay)
+            return new AuthResult { Success = true, ErrorMessage = successMessage, User = UserDto.FromUser(user, null) };
+
         await _otpRepository.InvalidateAllForUserAsync(user.Id);
         
         // Check for recent active OTP to enforce cooldown
@@ -104,18 +110,8 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
         if (user == null || user.IsDeleted || !user.IsActive)
             return new AuthResult { Success = false, ErrorMessage = "Invalid request." };
 
-        var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
-        if (entry == null)
-            return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired." };
-
-        if (entry.OtpHash != OtpHelper.HashOtp(request.Otp, user.Id.ToString()))
-        {
-            entry.AttemptCount++;
-            if (entry.AttemptCount >= _resetOptions.MaxOtpVerifyAttempts)
-                entry.IsUsed = true;
-            await _unitOfWork.SaveChangesAsync();
+        if (await CheckCodeAsync(user, request.Otp) == null)
             return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired.", User = UserDto.FromUser(user, null) };
-        }
 
         return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
     }
@@ -132,8 +128,8 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
 
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid request" };
 
-        var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
-        if (entry == null || entry.OtpHash != OtpHelper.HashOtp(request.Otp, user.Id.ToString()))
+        var entry = await CheckCodeAsync(user, request.Otp);
+        if (entry == null)
         {
             return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired", User = UserDto.FromUser(user, null) };
         }
@@ -161,6 +157,24 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
             await _eventHandler.OnPasswordChangedAsync(user);
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
         }, ex => "Password reset failed: " + ex.Message);
+    }
+
+    /// <summary>The user's current OTP if <paramref name="code"/> matches it, otherwise null. Wrong codes use up an attempt.</summary>
+    private async Task<PasswordResetOtp?> CheckCodeAsync(TUser user, string code)
+    {
+        var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
+        if (entry == null) return null;
+
+        // Counted before comparing: parallel guesses would otherwise all see the same free attempt.
+        if (!await _otpRepository.TryUseAttemptAsync(entry.Id, _resetOptions.MaxOtpVerifyAttempts)) return null;
+
+        var expected = Encoding.UTF8.GetBytes(entry.OtpHash);
+        var actual = Encoding.UTF8.GetBytes(OtpHelper.HashOtp(code, user.Id.ToString()));
+        if (!CryptographicOperations.FixedTimeEquals(expected, actual)) return null;
+
+        // The same code is checked again by /reset-password, possibly several times if the new password is refused.
+        await _otpRepository.ReleaseAttemptAsync(entry.Id);
+        return entry;
     }
 
     private static string BuildOtpEmail(string otp, int expiryMinutes) => $"""

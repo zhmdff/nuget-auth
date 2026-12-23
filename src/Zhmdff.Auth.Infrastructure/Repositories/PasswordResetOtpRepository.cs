@@ -28,6 +28,40 @@ public class PasswordResetOtpRepository<TUser> : BaseRepository<PasswordResetOtp
             otp.IsUsed = true;
     }
 
+    public Task<bool> TryUseAttemptAsync(Guid id, int maxAttempts) => ChangeAttemptCountAsync(id, 1, maxAttempts);
+
+    public Task ReleaseAttemptAsync(Guid id) => ChangeAttemptCountAsync(id, -1, int.MaxValue);
+
+    private async Task<bool> ChangeAttemptCountAsync(Guid id, int change, int maxAttempts)
+    {
+#if NET7_0_OR_GREATER
+        return await _context.PasswordResetOtps
+            .Where(o => o.Id == id && !o.IsUsed && o.AttemptCount < maxAttempts)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.AttemptCount, o => o.AttemptCount + change)) == 1;
+#else
+        // EF Core 6 has no ExecuteUpdateAsync. AttemptCount is a concurrency token there (see AuthDbContext),
+        // so a parallel request makes the save fail instead of losing a count; reload and try again.
+        var otp = await _context.PasswordResetOtps.FirstOrDefaultAsync(o => o.Id == id);
+        while (otp != null && !otp.IsUsed && otp.AttemptCount < maxAttempts)
+        {
+            otp.AttemptCount += change;
+            try
+            {
+                await _context.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                await _context.Entry(otp).ReloadAsync();
+            }
+        }
+        return false;
+#endif
+    }
+
+    public Task<int> CountCreatedSinceAsync(Guid userId, DateTime since) =>
+        _context.PasswordResetOtps.CountAsync(o => o.UserId == userId && o.CreatedAt > since);
+
     public async Task DeleteExpiredAsync(DateTime before)
     {
         var expired = await _context.PasswordResetOtps

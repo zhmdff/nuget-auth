@@ -116,13 +116,15 @@ public static class AuthServiceCollectionExtensions
 #if NET7_0_OR_GREATER
         services.AddRateLimiter(opt =>
         {
-            opt.AddFixedWindowLimiter("AuthPolicy", fix =>
-            {
-                fix.PermitLimit = options.RateLimit.PermitLimit;
-                fix.Window = TimeSpan.FromSeconds(options.RateLimit.WindowSeconds);
-                fix.QueueLimit = options.RateLimit.QueueLimit;
-                fix.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-            });
+            // Endpoint name, not the URL: /AUTH/login and /auth/login reach the same route and must share a counter.
+            opt.AddPolicy("AuthPolicy", context => RateLimitPartition.GetFixedWindowLimiter(
+                $"{context.Connection.RemoteIpAddress}|{context.GetEndpoint()?.DisplayName}",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = options.RateLimit.PermitLimit,
+                    Window = TimeSpan.FromSeconds(options.RateLimit.WindowSeconds),
+                    QueueLimit = options.RateLimit.QueueLimit
+                }));
             opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         });
 #else

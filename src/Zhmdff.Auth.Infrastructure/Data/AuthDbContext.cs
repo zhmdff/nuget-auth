@@ -171,6 +171,9 @@ public class AuthDbContext<TUser> : DbContext where TUser : BaseAuthUser
             entity.HasIndex(o => o.UserId);
             entity.HasIndex(o => o.ExpiresAt);
             entity.HasIndex(o => new { o.UserId, o.IsUsed, o.ExpiresAt });
+#if !NET7_0_OR_GREATER
+            entity.Property(o => o.AttemptCount).IsConcurrencyToken();
+#endif
         });
 
         // PasswordHistory

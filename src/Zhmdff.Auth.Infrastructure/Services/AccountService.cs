@@ -6,6 +6,7 @@ namespace Zhmdff.Auth;
 
 public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUser> where TUser : BaseAuthUser, new()
 {
+    private readonly AuthServiceDependencies<TUser> _deps;
     private readonly ITokenService<TUser> _tokenService;
     private readonly ILockoutPolicy _lockoutPolicy;
     private readonly IRegistrationPolicy<TUser> _registrationPolicy;
@@ -18,6 +19,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         IRegistrationPolicy<TUser> registrationPolicy,
         ILogger<AccountService<TUser>> logger) : base(deps, logger)
     {
+        _deps = deps;
         _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
         _registrationPolicy = registrationPolicy ?? throw new ArgumentNullException(nameof(registrationPolicy));
         _lockoutPolicy = deps.LockoutPolicy;
@@ -99,27 +101,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
 
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
-            var wasLockedBefore = user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow;
-            _lockoutPolicy.RecordFailedAttempt(user);
-            
-            if (!wasLockedBefore && _lockoutPolicy.IsLockedOut(user))
-            {
-                await _eventHandler.OnAccountLockedAsync(user);
-                await _auditLogger.LogAsync(
-                    "AccountLocked", 
-                    true, 
-                    "User", 
-                    user.Id.ToString(), 
-                    "Consecutive failed login attempts", 
-                    user.Id, 
-                    metadata.IpAddress, 
-                    metadata.UserAgent,
-                    request.Identifier,
-                    null,
-                    false); // Batch save with the final SaveChangesAsync
-            }
-            
-            await _unitOfWork.SaveChangesAsync();
+            await _deps.RecordFailedAttemptAsync(user, metadata, request.Identifier, "Consecutive failed login attempts");
             await _eventHandler.OnLoginFailureAsync(request.Identifier, "Invalid password");
 
             if (_lockoutPolicy.IsLockedOut(user))
@@ -128,9 +110,11 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
 
-        _lockoutPolicy.ResetAttempts(user);
+        // With 2FA the counter is cleared by MfaService after a correct code; clearing it here would let
+        // anyone who has the password guess codes without limit.
         if (user.TwoFactorEnabled) return new AuthResult { Success = true, RequiresTwoFactor = true, User = UserDto.FromUser(user, null) };
 
+        _lockoutPolicy.ResetAttempts(user);
         var loginResult = await _tokenService.ProcessLoginAsync(user, metadata, "Login");
         if (loginResult.Success && request.RememberDevice && _options.DeviceTrust.Enabled)
         {
@@ -210,12 +194,18 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
 
     public async Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
     {
+        const string failed = "Link confirmation failed.";
+
         var user = await _userRepository.GetByIdentifierAsync(request.Email);
-        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted || !user.IsActive) return new AuthResult { Success = false, ErrorMessage = failed };
+        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
 
         // Security check: verify password before linking to prevent takeover
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
-            return new AuthResult { Success = false, ErrorMessage = "Invalid password. Link confirmation failed." };
+        {
+            await _deps.RecordFailedAttemptAsync(user, metadata, request.Email, "Consecutive failed link confirmations");
+            return new AuthResult { Success = false, ErrorMessage = failed };
+        }
 
         // Check if this social account is already linked to ANOTHER user
         var existingOther = await _userRepository.GetBySocialProviderAsync(request.Provider, request.ProviderUserId);
@@ -236,6 +226,9 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         // Final save just in case AuditLogger didn't save or failed to commit the full state
         await _unitOfWork.SaveChangesAsync();
 
+        if (user.TwoFactorEnabled) return new AuthResult { Success = true, RequiresTwoFactor = true, User = UserDto.FromUser(user, null) };
+
+        _lockoutPolicy.ResetAttempts(user);
         var loginResult = await _tokenService.ProcessLoginAsync(user, metadata, "SocialLoginConfirmed");
         // Ensure user is attached for the logging decorator
         loginResult.User = UserDto.FromUser(user);

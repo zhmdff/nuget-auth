@@ -1,6 +1,6 @@
 # Zhmdff.Auth.Infrastructure
 
-**Version:** `4.2.1` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
+**Version:** `4.3.0` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
 
 EF Core data layer, repositories, services, mail senders, OAuth providers, and default security strategies for **Zhmdff.Auth**.
 

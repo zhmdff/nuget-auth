@@ -1,6 +1,6 @@
 # Zhmdff.Auth
 
-**Version:** `4.2.1` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
+**Version:** `4.3.0` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
 
 Modular authentication and identity management library for ASP.NET Core. Provides JWT authentication with rotating refresh tokens, dynamic RBAC, multi-identifier login (email, phone, username), TOTP 2FA, device trust, social OAuth, password reset via email OTP, emergency break-glass access, batch audit logging, and pre-built Minimal API endpoints.
 
@@ -269,10 +269,12 @@ flowchart TD
 | `Auth:Cors:AllowAnyOrigin` | `AUTH_CORS_ALLOW_ANY_ORIGIN` | `false` | Allow any origin (avoid in production) |
 | `Auth:SecurityHeaders:Enable` | `AUTH_SECURITY_HEADERS_ENABLED` | `true` | Adds security headers and `XSRF-TOKEN` cookie |
 | `Auth:SecurityHeaders:ContentSecurityPolicy` | `AUTH_SECURITY_HEADERS_CSP` | `default-src 'self'` | CSP header value |
-| `Auth:RateLimit:EnableRateLimiting` | `AUTH_RATELIMIT_ENABLED` | `false` | Fixed-window limiter on `/auth/*` (`net7.0+` only) |
-| `Auth:RateLimit:PermitLimit` | `AUTH_RATELIMIT_PERMIT_LIMIT` | `10` | Requests allowed per window |
+| `Auth:RateLimit:EnableRateLimiting` | `AUTH_RATELIMIT_ENABLED` | `false` | Fixed-window limiter on `/auth/*`, counted per client IP and route (`net7.0+` only) |
+| `Auth:RateLimit:PermitLimit` | `AUTH_RATELIMIT_PERMIT_LIMIT` | `10` | Requests allowed per window, per IP and route |
 | `Auth:RateLimit:WindowSeconds` | `AUTH_RATELIMIT_WINDOW_SECONDS` | `60` | Window duration in seconds |
 | `Auth:RateLimit:QueueLimit` | `AUTH_RATELIMIT_QUEUE_LIMIT` | `0` | Queued requests before `429` |
+
+Behind a reverse proxy every request appears to come from the proxy's IP, so all users share one counter. Call `app.UseForwardedHeaders(...)` with your proxy's address in `KnownProxies` before `UseAuthPackage`.
 
 ### Password Reset (Email OTP)
 
@@ -281,7 +283,7 @@ flowchart TD
 | `Auth:PasswordReset:Enabled` | `AUTH_PASSWORD_RESET_ENABLED` | `false` | Maps forgot/verify/reset endpoints |
 | `Auth:PasswordReset:MailProvider` | `AUTH_MAIL_PROVIDER` | `smtp` | `smtp`, `gmail`, `brevo`, or `mailgun` |
 | `Auth:PasswordReset:OtpExpiryMinutes` | `AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES` | `10` | OTP validity window |
-| `Auth:PasswordReset:MaxOtpVerifyAttempts` | `AUTH_PASSWORD_RESET_MAX_OTP_ATTEMPTS` | `5` | Max failed OTP attempts |
+| `Auth:PasswordReset:MaxOtpVerifyAttempts` | `AUTH_PASSWORD_RESET_MAX_OTP_ATTEMPTS` | `5` | Max failed OTP attempts, shared by `/verify-reset-code` and `/reset-password`. At most 5 codes are sent per user in 24 hours |
 | `Auth:PasswordReset:FromAddress` | `AUTH_MAILGUN_FROM` | `null` | Sender email address |
 | `Auth:PasswordReset:BrevoApiKey` | `AUTH_BREVO_API_KEY` | `""` | Brevo API key |
 | `Auth:PasswordReset:MailgunDomain` | `AUTH_MAILGUN_DOMAIN` | `""` | Mailgun domain |
@@ -329,13 +331,13 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/login` | Anonymous | `LoginRequest` | Supports email, username, or phone via `Identifier` |
 | `POST` | `/auth/refresh` | Cookie / Body | `RefreshRequest` (optional) | Rotates refresh token and returns new access token |
 | `POST` | `/auth/logout` | Anonymous | None | Revokes refresh token and clears cookie |
-| `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | Confirms linking a social login to an existing account |
+| `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | Confirms linking a social login to an existing account. Wrong passwords count toward lockout; 2FA users get `RequiresTwoFactor` and no tokens |
 | `POST` | `/auth/change-password` | JWT | `ChangePasswordRequest` | Optionally revokes all other sessions |
 | `PUT` | `/auth/profile` | JWT | `UpdateProfileRequest` | Updates `FullName`, `ProfilePhotoUrl`, `PhoneNumber` |
 | `POST` | `/auth/link-social` | JWT | `LinkSocialRequest` | Links a social provider account |
 | `POST` | `/auth/unlink-social` | JWT | `UnlinkSocialRequest` | Unlinks a social provider account |
 | `POST` | `/auth/mfa/setup` | JWT | None | Initiates TOTP 2FA setup |
-| `POST` | `/auth/mfa/verify` | Anonymous | `MfaVerifyRequest` | Verifies TOTP code and issues tokens |
+| `POST` | `/auth/mfa/verify` | Anonymous | `MfaVerifyRequest` | Verifies TOTP code and issues tokens. Wrong codes count toward lockout |
 | `POST` | `/auth/device/login` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
 | `POST` | `/auth/device/forget` | Anonymous | `DeviceTokenRequest` | Only mapped when `Auth:DeviceTrust:Enabled = true` |
 | `POST` | `/auth/forgot-password` | Anonymous | `ForgotPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
@@ -418,8 +420,29 @@ Limitations on `net6.0`:
 
 - **Rate limiting is unavailable** (introduced in ASP.NET Core 7). Setting `Auth:RateLimit:EnableRateLimiting = true` throws at startup. Leave it `false` and rate-limit `/auth` at your reverse proxy.
 - Refresh cookies omit the `Partitioned` (CHIPS) attribute.
-- Bulk token revocation loads and saves rows instead of a single SQL `UPDATE`.
+- Bulk token revocation and OTP attempt counting load and save rows instead of a single SQL `UPDATE`.
 - `Zhmdff.Auth.Infrastructure.Design` remains `net8.0`-only.
+
+---
+
+## Upgrading to 4.3.0
+
+Security release. Update every project, first those with password reset or 2FA turned on. No migration is needed, and requests and responses keep their shape.
+
+| Fixed | New behavior |
+| :-- | :-- |
+| `/auth/reset-password` accepted unlimited code guesses | Wrong codes count together with `/auth/verify-reset-code`, up to `MaxOtpVerifyAttempts`. At most 5 codes are sent per user in 24 hours |
+| `/auth/mfa/verify` accepted unlimited guesses, and suspended or deleted users | Wrong codes count toward account lockout. A password login no longer clears the counter for 2FA users |
+| `/auth/confirm-link` skipped lockout, 2FA and suspension, and revealed registered emails | Same checks as `/auth/login`. An unknown email and a wrong password get the same answer |
+| The rate limit was one counter shared by all users | One counter per client IP and route |
+
+Check in your project:
+
+- **Own `IPasswordResetOtpRepository`:** implement `TryUseAttemptAsync` (must be atomic), `ReleaseAttemptAsync` and `CountCreatedSinceAsync`.
+- **Social linking with 2FA:** `/auth/confirm-link` can now return `RequiresTwoFactor` without tokens. `ConfirmSocialLink` in `@zhmdff/auth-react` 3.9.1 calls `onSuccess` in that case too, so ask for the 2FA code before treating the user as logged in.
+- **Rate limiting behind a proxy:** configure forwarded headers, see [Rate Limiting](#cookies-cors-security-headers--rate-limiting).
+
+Known limit: account lockout counts are saved per request, so guesses sent in parallel can exceed the limit before the account locks. `/auth/mfa/verify` also still accepts a code without proof of the password step. Turn on rate limiting to slow both down.
 
 ---
 
@@ -428,6 +451,7 @@ Limitations on `net6.0`:
 - [ ] Use a cryptographically random `Auth:Jwt:SecretKey` (at least 32 characters).
 - [ ] Keep `Auth:Cookie:Secure = true` and `Auth:Cookie:HttpOnly = true` in production.
 - [ ] Explicitly configure `Auth:Cors:AllowedOrigins` (or your own `CorsPolicyName`) and keep `AllowAnyOrigin = false`.
+- [ ] Turn on `Auth:RateLimit:EnableRateLimiting` (`net7.0+`), with forwarded headers configured when behind a proxy.
 - [ ] Keep `Auth:EmergencyAccess:Enabled = false` unless needed, and restrict `AllowedIps`.
 - [ ] Apply EF Core migrations properly rather than relying on ad-hoc schema creation in production.
 
