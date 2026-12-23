@@ -1034,7 +1034,7 @@ public class RegisterOptions
     public bool AllowAnonymous { get; set; } = true;
 
     /// <summary>
-    /// When true (default), registration returns a signed access token via IssueTokenForUserAsync.
+    /// When true (default), registration logs the user in: access and refresh token, as after a login. Never when a logged-in caller creates the user.
     /// Set to false to return only user info without a token (e.g. when email verification is required first).
     /// Hierarchical key: <c>Auth:Register:IssueTokenOnRegistration</c> | Flat/env key: <c>AUTH_REGISTER_ISSUE_TOKEN</c>
     /// </summary>

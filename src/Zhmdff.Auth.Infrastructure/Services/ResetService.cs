@@ -148,7 +148,7 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
             await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnPasswordChangedAsync(user);
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
-        }, ex => "Password reset failed: " + ex.Message);
+        }, _ => "Password reset failed");
     }
 
     /// <summary>The user's current OTP if <paramref name="code"/> matches it, otherwise null. Wrong codes use up an attempt.</summary>

@@ -74,11 +74,13 @@ public static class AuthMiddlewareExtensions
         {
             app.Use(async (context, next) =>
             {
-                var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
-                var tokens = antiforgery.GetAndStoreTokens(context);
-                if (tokens.RequestToken != null)
+                // Mobile clients use no cookies, so there is nothing for an antiforgery token to protect.
+                var requestToken = AuthEndpointExtensions.IsMobileClient(context)
+                    ? null
+                    : context.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(context).RequestToken;
+                if (requestToken != null)
                 {
-                    context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
+                    context.Response.Cookies.Append("XSRF-TOKEN", requestToken, new CookieOptions
                     {
                         HttpOnly = false,
                         Secure = options.Cookie.Secure,

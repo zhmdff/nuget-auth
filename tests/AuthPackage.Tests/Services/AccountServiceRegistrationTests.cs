@@ -78,8 +78,7 @@ public class AccountServiceRegistrationTests
         _userRepo.Setup(r => r.CreateAsync(It.IsAny<TestUser>())).ReturnsAsync(new TestUser());
         _events.Setup(e => e.OnUserCreatedAsync(It.IsAny<TestUser>())).Returns(Task.CompletedTask);
 
-        _tokenService.Setup(t => t.IssueTokenForUserAsync(
-                It.IsAny<TestUser>(), It.IsAny<IEnumerable<Claim>?>(), It.IsAny<int?>()))
+        _tokenService.Setup(t => t.ProcessLoginAsync(It.IsAny<TestUser>(), It.IsAny<RequestMetadata>(), "Registration"))
             .ReturnsAsync(new AuthResult { Success = true, AccessToken = "token123" });
 
         var result = await service.RegisterAsync(
@@ -88,8 +87,18 @@ public class AccountServiceRegistrationTests
 
         Assert.True(result.Success);
         Assert.Equal("token123", result.AccessToken);
-        _tokenService.Verify(t => t.IssueTokenForUserAsync(
-            It.IsAny<TestUser>(), null, null), Times.Once);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_DatabaseError_DoesNotShowDetails()
+    {
+        var service = CreateService();
+        _userRepo.Setup(r => r.CreateAsync(It.IsAny<TestUser>())).ThrowsAsync(new InvalidOperationException("secret table name"));
+
+        var result = await service.RegisterAsync(new RegisterRequest("new@example.com", "Password1"), new RequestMetadata(null, null));
+
+        Assert.False(result.Success);
+        Assert.Equal("Registration failed", result.ErrorMessage);
     }
 
     [Fact]
@@ -106,8 +115,7 @@ public class AccountServiceRegistrationTests
 
         Assert.True(result.Success);
         Assert.Null(result.AccessToken);
-        _tokenService.Verify(t => t.IssueTokenForUserAsync(
-            It.IsAny<TestUser>(), It.IsAny<IEnumerable<Claim>?>(), It.IsAny<int?>()), Times.Never);
+        _tokenService.Verify(t => t.ProcessLoginAsync(It.IsAny<TestUser>(), It.IsAny<RequestMetadata>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]

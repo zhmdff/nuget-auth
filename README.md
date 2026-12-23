@@ -248,7 +248,7 @@ flowchart TD
 | `Auth:SuperAdmin:CreateIfNotExists` | `AUTH_SUPERADMIN_CREATE_IF_NOT_EXISTS` | `true` | Run `SuperAdminSeeder` at startup |
 | `Auth:SuperAdmin:SeedPreset` | `AUTH_SUPERADMIN_SEED_PRESET` | `OnlySuperAdmin` | `None`, `OnlySuperAdmin`, or `Full` |
 | `Auth:Register:AllowAnonymous` | `AUTH_REGISTER_ALLOW_ANONYMOUS` | `true` | Allow public `/auth/register` |
-| `Auth:Register:IssueTokenOnRegistration` | `AUTH_REGISTER_ISSUE_TOKEN` | `true` | Return access token immediately on registration |
+| `Auth:Register:IssueTokenOnRegistration` | `AUTH_REGISTER_ISSUE_TOKEN` | `true` | Log the user in on registration (access and refresh token). Never when a logged-in caller creates the user |
 | `Auth:Role:AllowMultipleRoles` | `AUTH_ROLE_ALLOW_MULTIPLE` | `false` | When `false`, assigning a new role replaces existing ones |
 | `Auth:Role:EnablePermissionCaching` | `AUTH_PERMISSION_CACHING_ENABLED` | `true` | Cache resolved permissions via `IDistributedCache` |
 | `Auth:Role:PermissionCacheMinutes` | `AUTH_PERMISSION_CACHE_MINUTES` | `5` | Permission cache TTL in minutes |
@@ -358,7 +358,7 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/register` | Anonymous* | `RegisterRequest` | *Blocked to non-SuperAdmin in `Restricted`/`Solo` presets |
 | `POST` | `/auth/login` | Anonymous | `LoginRequest` | Supports email, username, or phone via `Identifier` |
 | `POST` | `/auth/refresh` | Cookie / Body | `RefreshRequest` (optional) | Rotates refresh token and returns new access token |
-| `POST` | `/auth/logout` | Anonymous | None | Revokes refresh token and clears cookie |
+| `POST` | `/auth/logout` | Cookie / Body | `RefreshRequest` (optional) | Revokes the session and clears the cookie |
 | `POST` | `/auth/confirm-link` | Anonymous | `ConfirmLinkRequest` | `LinkToken` from the social login plus the account's `Password`. The token works once, for 10 minutes. Wrong passwords count toward lockout; 2FA users get `RequiresTwoFactor` and an `MfaToken` |
 | `POST` | `/auth/change-password` | JWT | `ChangePasswordRequest` | Optionally revokes all other sessions |
 | `PUT` | `/auth/profile` | JWT | `UpdateProfileRequest` | Updates `FullName`, `ProfilePhotoUrl`, `PhoneNumber` |
@@ -373,6 +373,10 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/reset-password` | Anonymous | `ResetPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
 | `GET` | `/auth/{provider}` | Anonymous | Query: `returnUrl` | Starts OAuth flow for enabled providers |
 | `GET` | `/auth/{callbackPath}` | Anonymous | Query: `code`, `state` | Handles OAuth callback with one-time CSRF state |
+
+#### Mobile clients
+
+Send the header `X-Auth-Client: mobile` with every request. The server then sets and reads no cookies, and `/auth/refresh` and `/auth/logout` take `{ RefreshToken }` from the body. Browsers keep the cookie, which still wins over the body.
 
 #### Where the web callback sends the browser
 
@@ -471,6 +475,8 @@ Limitations on `net6.0`:
 - **2FA login needs proof of the password step.** `/auth/login`, `/auth/confirm-link` and social login answer `RequiresTwoFactor` with an `MfaToken` and no `User`. Send `{ MfaToken, Code }` to `/auth/mfa/verify`; `UserId` is gone.
 - **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. The package has no route to turn 2FA off, so a user who changes phones needs your own admin action.
 - **Social linking uses a server-side token.** `/auth/confirm-link` takes `{ LinkToken, Password }`. `/auth/link-social` is removed, and `ProviderUserId` is gone from requests, responses, redirects and new audit entries.
+- **Registration returns a refresh token** and sets the refresh cookie, unless a logged-in caller creates the user. Errors no longer include database details.
+- **`/auth/logout` also accepts the refresh token in the body.** Mobile clients send `X-Auth-Client: mobile` and get no cookies.
 - **Social emails are confirmed only when the provider verified them.** 4.x marked every social email as confirmed. If you offered GitHub or Facebook login, reset `EmailConfirmed` for those users, because a confirmed account without a password is now linked directly to a verified login with the same email:
 
   ```sql

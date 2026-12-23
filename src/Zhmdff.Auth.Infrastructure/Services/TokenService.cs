@@ -92,7 +92,7 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
                 Roles = roles,
                 Permissions = permissions
             };
-        }, ex => actionType + " failed: " + ex.Message);
+        }, _ => actionType + " failed");
     }
 
     public async Task<AuthResult> RefreshTokenAsync(string refreshTokenValue, RequestMetadata metadata)
@@ -185,7 +185,7 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
                 Roles = roles,
                 Permissions = permissions
             };
-        }, ex => "Refresh failed: " + ex.Message);
+        }, _ => "Refresh failed");
     }
 
     public async Task<Guid?> LogoutAsync(string refreshTokenValue)

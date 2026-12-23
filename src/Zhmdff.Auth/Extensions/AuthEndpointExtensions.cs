@@ -64,7 +64,7 @@ public static class AuthEndpointExtensions
         var result = await authService.RedeemDeviceTrustTokenAsync(request.DeviceToken, GetMetadata(context));
         if (!result.Success) return Results.BadRequest(result);
 
-        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
             AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
@@ -202,7 +202,7 @@ public static class AuthEndpointExtensions
                     if (authResult.RequiresTwoFactor)
                         return OAuthRedirect(storedReturnUrl, "mfa_required", opt.Value, fragment: $"mfa_token={authResult.MfaToken}");
 
-                    if (opt.Value.Cookie.UseCookies && authResult.RefreshToken != null)
+                    if (UsesCookies(context, opt.Value) && authResult.RefreshToken != null)
                         AppendRefreshTokenCookie(context, authResult.RefreshToken, opt.Value);
 
                     return Results.Redirect(GetFinalRedirectUrl(storedReturnUrl, opt.Value));
@@ -241,17 +241,22 @@ public static class AuthEndpointExtensions
         var result = await authService.VerifyTwoFactorAsync(request.MfaToken, request.Code, GetMetadata(context));
         if (!result.Success) return Results.BadRequest(result);
 
-        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
             AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
     }
 
-    private static async Task<IResult> HandleRegister<TUser>(RegisterRequest request, IAuthService<TUser> authService, HttpContext context)
+    private static async Task<IResult> HandleRegister<TUser>(RegisterRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
         where TUser : BaseAuthUser, new()
     {
         var result = await authService.RegisterAsync(request, GetMetadata(context), context.User);
-        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
     }
 
     private static async Task<IResult> HandleLogin<TUser>(LoginRequest request, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
@@ -260,7 +265,7 @@ public static class AuthEndpointExtensions
         var result = await authService.LoginAsync(request, GetMetadata(context));
         if (!result.Success) return Results.BadRequest(result);
 
-        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
             AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
@@ -275,7 +280,7 @@ public static class AuthEndpointExtensions
         var result = await authService.RefreshTokenAsync(refreshToken, GetMetadata(context));
         if (!result.Success) return Results.BadRequest(result);
 
-        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
             AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
@@ -284,12 +289,8 @@ public static class AuthEndpointExtensions
     private static async Task<IResult> HandleLogout<TUser>(IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
         where TUser : BaseAuthUser, new()
     {
-        string? refreshToken = null;
-        if (opt.Value.Cookie.UseCookies)
-        {
-            context.Request.Cookies.TryGetValue(ResolveCookieName(context, opt.Value), out refreshToken);
-            DeleteRefreshTokenCookie(context, opt.Value);
-        }
+        var refreshToken = await ExtractRefreshTokenAsync(context, opt.Value);
+        if (UsesCookies(context, opt.Value)) DeleteRefreshTokenCookie(context, opt.Value);
 
         if (!string.IsNullOrEmpty(refreshToken)) await authService.LogoutAsync(refreshToken);
         return Results.Ok();
@@ -321,7 +322,7 @@ public static class AuthEndpointExtensions
         var result = await authService.ConfirmSocialLinkAsync(request, GetMetadata(context));
         if (!result.Success) return Results.BadRequest(result);
 
-        if (opt.Value.Cookie.UseCookies && result.RefreshToken != null)
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
             AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
 
         return Results.Ok(result);
@@ -390,6 +391,13 @@ public static class AuthEndpointExtensions
 
         return baseUrl;
     }
+
+    // React Native stores cookies by itself. An old one would win over the token in the body and look like a
+    // stolen token, so mobile clients send this header and never get or use cookies.
+    internal static bool IsMobileClient(HttpContext context) => context.Request.Headers["X-Auth-Client"] == "mobile";
+
+    private static bool UsesCookies(HttpContext context, AuthPackageOptions options) =>
+        options.Cookie.UseCookies && !IsMobileClient(context);
 
     // PerOrigin: each calling frontend origin gets its own refresh cookie, so two apps sharing one
     // API origin (admin + boss) never pick up each other's session. No Origin header => base name.
@@ -465,7 +473,8 @@ public static class AuthEndpointExtensions
 
     private static async Task<string?> ExtractRefreshTokenAsync(HttpContext context, AuthPackageOptions options)
     {
-        if (options.Cookie.UseCookies && context.Request.Cookies.TryGetValue(ResolveCookieName(context, options), out var cookieToken))
+        if (UsesCookies(context, options) &&
+            context.Request.Cookies.TryGetValue(ResolveCookieName(context, options), out var cookieToken) && !string.IsNullOrEmpty(cookieToken))
             return cookieToken;
 
         try

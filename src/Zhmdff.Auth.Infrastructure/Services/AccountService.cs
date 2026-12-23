@@ -71,18 +71,24 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             CreatedAt = DateTime.UtcNow
         };
 
-        return await _unitOfWork.ExecuteInTransactionAsync(async () =>
+        var created = await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
             await _userRepository.CreateAsync(user);
             await AddToPasswordHistoryAsync(user.Id, user.PasswordHash);
             await _unitOfWork.SaveChangesAsync();
             await _eventHandler.OnUserCreatedAsync(user);
 
-            if (_options.Register.IssueTokenOnRegistration)
-                return await _tokenService.IssueTokenForUserAsync(user);
-
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
-        }, ex => "Registration failed: " + ex.Message);
+        }, _ => "Registration failed");
+
+        // An admin who creates a user must stay logged in as themselves.
+        var createdByLoggedInCaller = caller?.Identity?.IsAuthenticated == true;
+        if (!created.Success || createdByLoggedInCaller || !_options.Register.IssueTokenOnRegistration) return created;
+
+        // After the transaction: ProcessLoginAsync opens its own. The account exists by now, so if only the
+        // session fails, still report success; the user can log in.
+        var login = await _tokenService.ProcessLoginAsync(user, metadata, "Registration");
+        return login.Success ? login : created;
     }
 
     public async Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
