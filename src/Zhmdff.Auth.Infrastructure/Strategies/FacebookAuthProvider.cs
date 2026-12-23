@@ -65,7 +65,7 @@ public class FacebookAuthProvider : IOAuthProvider
         {
             Provider = ProviderName,
             ProviderUserId = userInfo!.Id,
-            Email = userInfo.Email ?? "",
+            Email = userInfo.Email, // Facebook does not say whether it is verified, so EmailVerified stays false
             FullName = userInfo.Name
         };
     }

@@ -183,6 +183,10 @@ public class AuthPackageOptions
         if (!string.IsNullOrEmpty(oauthEnabled) && bool.TryParse(oauthEnabled, out var oaEnabled))
             opt.OAuth.Enabled = oaEnabled;
 
+        var replaceUnconfirmed = Get(config, "Auth:OAuth:ReplaceUnconfirmedAccounts", "AUTH_OAUTH_REPLACE_UNCONFIRMED");
+        if (!string.IsNullOrEmpty(replaceUnconfirmed) && bool.TryParse(replaceUnconfirmed, out var replaceUnconfirmedVal))
+            opt.OAuth.ReplaceUnconfirmedAccounts = replaceUnconfirmedVal;
+
         // Google OAuth
         var googleEnabled = Get(config, "Auth:OAuth:Google:Enabled", "AUTH_GOOGLE_ENABLED");
         if (!string.IsNullOrEmpty(googleEnabled) && bool.TryParse(googleEnabled, out var gEnabled))
@@ -781,6 +785,14 @@ public class OAuthOptions
     /// Hierarchical key: <c>Auth:OAuth:Enabled</c> | Flat/env key: <c>AUTH_OAUTH_ENABLED</c>
     /// </summary>
     public bool Enabled { get; set; } = false;
+
+    /// <summary>
+    /// When true, a social login with a verified email takes over an existing account whose email was never confirmed:
+    /// its password, sessions, 2FA, phone number and other social logins are removed. SuperAdmin accounts are never taken over.
+    /// Keep false (default) unless your app confirms emails, otherwise real users lose their passwords.
+    /// Hierarchical key: <c>Auth:OAuth:ReplaceUnconfirmedAccounts</c> | Flat/env key: <c>AUTH_OAUTH_REPLACE_UNCONFIRMED</c>
+    /// </summary>
+    public bool ReplaceUnconfirmedAccounts { get; set; } = false;
 
     public GoogleOAuthOptions Google { get; set; } = new();
     public GitHubOAuthOptions GitHub { get; set; } = new();

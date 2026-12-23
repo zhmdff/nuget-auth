@@ -57,6 +57,7 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
     public async Task<AuthResult> ProcessLoginAsync(TUser user, RequestMetadata metadata, string actionType)
     {
         user.LastLoginAt = DateTime.UtcNow;
+        await _userRepository.LoadSocialAccountsAsync(user); // UserDto lists them
         var (roles, permissions) = await GetRolesAndPermissionsAsync(user.Id);
         var extraClaims = await _claimsEnricher.EnrichAsync(user);
 
@@ -139,6 +140,8 @@ public class TokenService<TUser> : ITokenService<TUser> where TUser : BaseAuthUs
         stage?.Dispose();
 
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid session." };
+
+        await _userRepository.LoadSocialAccountsAsync(user); // UserDto lists them
 
         var newRefreshTokenValue = _tokenGenerator.GenerateRefreshToken();
         var newRefreshTokenHash = _tokenGenerator.HashRefreshToken(newRefreshTokenValue);

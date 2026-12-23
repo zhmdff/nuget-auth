@@ -47,14 +47,6 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
             return new AuthResult { Success = true, ErrorMessage = successMessage };
         }
 
-        // If social-only user (no password set), we don't send a code, but we return the same success message to prevent leak.
-        if (user.SocialAccounts.Any() && (string.IsNullOrEmpty(user.PasswordHash) || user.PasswordHash == "!SOCIAL_LOGIN_NO_PASSWORD"))
-        {
-            // Optional: Send an email telling them they should use their social provider.
-            // But for now, just return generic success.
-            return new AuthResult { Success = true, ErrorMessage = successMessage, User = UserDto.FromUser(user, null) };
-        }
-
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user))
         {
             return new AuthResult { Success = true, ErrorMessage = successMessage };

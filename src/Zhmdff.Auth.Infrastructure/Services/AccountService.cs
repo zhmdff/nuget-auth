@@ -151,19 +151,32 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
 
         if (user == null)
         {
-            // Industry standard: If user with this email exists but social isn't linked, require confirmation
-            if (!string.IsNullOrEmpty(social.Email))
-            {
-                var existingUser = await _userRepository.GetByIdentifierAsync(social.Email);
-                if (existingUser != null)
-                {
-                    var linkToken = await _tickets.CreateAsync(SocialLinkTicket.Purpose, new SocialLinkTicket(existingUser.Id, social), SocialLinkTicket.Life);
-                    return new AuthResult { Success = false, LinkRequired = true, LinkToken = linkToken, Email = social.Email };
-                }
-            }
+            var existingUser = string.IsNullOrWhiteSpace(social.Email)
+                ? null
+                : await _userRepository.GetByEmailAsync(social.Email.Trim().ToUpperInvariant());
 
-            var registrationResult = await ProvisionSocialUserAsync(social.Provider, social.ProviderUserId, social.Email ?? "", social.FullName, metadata);
-            if (!registrationResult.Success) return new AuthResult { Success = false, ErrorMessage = registrationResult.ErrorMessage };
+            if (existingUser == null)
+            {
+                var registrationResult = await ProvisionSocialUserAsync(social, metadata);
+                if (!registrationResult.Success) return new AuthResult { Success = false, ErrorMessage = registrationResult.ErrorMessage };
+            }
+            else if (social.EmailVerified && existingUser.EmailConfirmed && !existingUser.HasPassword)
+            {
+                // Both sides proved the same email, and there is no password to ask for.
+                var linked = await LinkSocialAccountAsync(existingUser.Id, social, metadata);
+                if (!linked.Success) return linked;
+            }
+            else if (social.EmailVerified && !existingUser.EmailConfirmed && existingUser.IsActive
+                     && _options.OAuth.ReplaceUnconfirmedAccounts && !await _permissionResolver.IsSuperAdminAsync(existingUser))
+            {
+                var replaced = await GiveAccountToEmailOwnerAsync(existingUser, social, metadata);
+                if (!replaced.Success) return replaced;
+            }
+            else
+            {
+                var linkToken = await _tickets.CreateAsync(SocialLinkTicket.Purpose, new SocialLinkTicket(existingUser.Id, social), SocialLinkTicket.Life);
+                return new AuthResult { Success = false, LinkRequired = true, LinkToken = linkToken, Email = social.Email };
+            }
 
             user = await _userRepository.GetBySocialProviderAsync(social.Provider, social.ProviderUserId);
         }
@@ -261,8 +274,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         if (account == null) return new AuthResult { Success = false, ErrorMessage = $"No {provider} account linked." };
 
         // Security check: don't allow unlinking if it's the only login method
-        bool hasPassword = !string.IsNullOrEmpty(user.PasswordHash) && user.PasswordHash != "!SOCIAL_LOGIN_NO_PASSWORD";
-        if (!hasPassword && user.SocialAccounts.Count <= 1)
+        if (!user.HasPassword && user.SocialAccounts.Count <= 1)
         {
             return new AuthResult { Success = false, ErrorMessage = "Cannot unlink the only login method. Set a password first." };
         }
@@ -297,7 +309,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
         // Users can change password even if linked with social
-        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash) && user.PasswordHash != "!SOCIAL_LOGIN_NO_PASSWORD") 
+        if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash) && user.PasswordHash != BaseAuthUser.NoPasswordHash)
             return new AuthResult { Success = false, ErrorMessage = "Current password is incorrect" };
 
         if (currentPassword == newPassword) return new AuthResult { Success = false, ErrorMessage = "New password cannot be the same as current password" };
@@ -322,63 +334,51 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         return new AuthResult { Success = true };
     }
 
-    private async Task<TUser?> LinkSocialToExistingUserAsync(string provider, string providerUserId, string email, RequestMetadata metadata)
-    {
-        var user = await _userRepository.GetByIdentifierAsync(email);
-        if (user == null) return null;
-
-        if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return null;
-
-        if (user.SocialAccounts.Any(sa => sa.Provider == provider && sa.ProviderUserId == providerUserId)) return user;
-
-        user.SocialAccounts.Add(new UserSocialAccount
+    /// <summary>
+    /// Someone registered this email without confirming it, and the provider now proves who owns it.
+    /// Everything the first person could still log in with is removed.
+    /// </summary>
+    private Task<AuthResult> GiveAccountToEmailOwnerAsync(TUser user, SocialUserInfo social, RequestMetadata metadata) =>
+        _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            Provider = provider,
-            ProviderUserId = providerUserId,
-            Email = email,
-            LinkedAt = DateTime.UtcNow
-        });
+            await _userRepository.LoadSocialAccountsAsync(user);
+            user.SocialAccounts.Clear();
+            user.PasswordHash = BaseAuthUser.NoPasswordHash;
+            user.TwoFactorEnabled = false;
+            user.TwoFactorSecret = null;
+            user.PhoneNumber = null;
+            user.NormalizedPhoneNumber = null;
+            user.PhoneNumberConfirmed = false;
+            user.EmailConfirmed = true;
+            _lockoutPolicy.ResetAttempts(user);
+            user.SocialAccounts.Add(NewSocialAccount(social));
 
-        await _auditLogger.LogAsync(
-            "SocialAccountLinked", 
-            true, 
-            "User", 
-            user.Id.ToString(), 
-            null, 
-            user.Id, 
-            metadata.IpAddress, 
-            metadata.UserAgent,
-            email,
-            new Dictionary<string, string?> { ["Provider"] = provider },
-            false);
+            await _refreshTokenRepository.RevokeAllForUserAsync(user.Id, "EMAIL_OWNER_CHANGED");
+            await _tokenService.RevokeAllDeviceTrustTokensAsync(user.Id);
+            await _auditLogger.LogAsync("UnconfirmedAccountReplaced", true, "User", user.Id.ToString(), null, user.Id, metadata.IpAddress, metadata.UserAgent, user.Email, new Dictionary<string, string?> { ["Provider"] = social.Provider }, false);
+            await _unitOfWork.SaveChangesAsync();
+            return new AuthResult { Success = true };
+        }, _ => "Account login/creation failed");
 
-        await _unitOfWork.SaveChangesAsync();
-        return user;
-    }
-
-    private async Task<Result> ProvisionSocialUserAsync(string provider, string providerUserId, string email, string? fullName, RequestMetadata metadata)
+    private async Task<Result> ProvisionSocialUserAsync(SocialUserInfo social, RequestMetadata metadata)
     {
         if (_options.Preset == AuthPreset.Solo) return Result.Failure("Unauthorized login attempt.");
         if (_options.Preset == AuthPreset.Restricted) return Result.Failure("No existing account found for this email.");
 
+        // null and not "": the unique index allows many users without an email, but only one with an empty text.
+        var email = string.IsNullOrWhiteSpace(social.Email) ? null : social.Email.Trim();
         var user = new TUser
         {
             Email = email,
-            NormalizedEmail = email.Trim().ToUpperInvariant(),
-            FullName = fullName,
+            NormalizedEmail = email?.ToUpperInvariant(),
+            FullName = social.FullName,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
-            EmailConfirmed = true,
-            PasswordHash = "!SOCIAL_LOGIN_NO_PASSWORD"
+            EmailConfirmed = email != null && social.EmailVerified,
+            PasswordHash = BaseAuthUser.NoPasswordHash
         };
 
-        user.SocialAccounts.Add(new UserSocialAccount
-        {
-            Provider = provider,
-            ProviderUserId = providerUserId,
-            Email = email,
-            LinkedAt = DateTime.UtcNow
-        });
+        user.SocialAccounts.Add(NewSocialAccount(social));
 
         await _userRepository.CreateAsync(user);
         await _eventHandler.OnUserCreatedAsync(user);
@@ -393,7 +393,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             metadata.IpAddress, 
             metadata.UserAgent,
             email,
-            new Dictionary<string, string?> { ["Provider"] = provider },
+            new Dictionary<string, string?> { ["Provider"] = social.Provider },
             false);
 
         await _unitOfWork.SaveChangesAsync();

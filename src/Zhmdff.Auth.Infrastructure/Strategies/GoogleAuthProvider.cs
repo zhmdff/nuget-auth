@@ -76,9 +76,18 @@ public class GoogleAuthProvider : IOAuthProvider
             Provider = ProviderName,
             ProviderUserId = userInfo!.Sub,
             Email = userInfo.Email,
+            EmailVerified = IsCurrentOwner(userInfo.EmailVerified, userInfo.Email, userInfo.HostedDomain),
             FullName = userInfo.Name
         };
     }
+
+    /// <summary>
+    /// Google runs the mailbox only for gmail.com and for Workspace domains (hd). For any other address
+    /// email_verified can be years old, so the address may belong to someone else now.
+    /// </summary>
+    internal static bool IsCurrentOwner(bool emailVerified, string? email, string? hostedDomain) =>
+        emailVerified && email != null &&
+        (email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(hostedDomain));
 
     private class GoogleTokenResponse
     {
@@ -91,7 +100,11 @@ public class GoogleAuthProvider : IOAuthProvider
         [JsonPropertyName("sub")]
         public string Sub { get; set; } = string.Empty;
         [JsonPropertyName("email")]
-        public string Email { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        [JsonPropertyName("email_verified")]
+        public bool EmailVerified { get; set; }
+        [JsonPropertyName("hd")]
+        public string? HostedDomain { get; set; }
         [JsonPropertyName("name")]
         public string? Name { get; set; }
     }

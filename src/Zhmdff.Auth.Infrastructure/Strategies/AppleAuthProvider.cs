@@ -83,7 +83,8 @@ public class AppleAuthProvider : IOAuthProvider
         {
             Provider = ProviderName,
             ProviderUserId = sub,
-            Email = email ?? "",
+            Email = email,
+            EmailVerified = string.Equals(idToken.Claims.FirstOrDefault(c => c.Type == "email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase),
             FullName = null // Full name is only available in the initial 'user' JSON object which is handled differently in form_post
         };
     }

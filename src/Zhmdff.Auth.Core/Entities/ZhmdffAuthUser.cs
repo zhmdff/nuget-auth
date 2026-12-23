@@ -6,12 +6,19 @@ public abstract class BaseAuthUser
 {
     public static readonly Guid EmergencyAccessUserId = new Guid("99999999-9999-9999-9999-999999999999");
 
+    /// <summary>Stored in <see cref="PasswordHash"/> for users who only log in with a social provider. No password matches it.</summary>
+    public const string NoPasswordHash = "!SOCIAL_LOGIN_NO_PASSWORD";
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     [Required]
     [MaxLength(500)]
     [System.Text.Json.Serialization.JsonIgnore]
     public string PasswordHash { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasPassword => !string.IsNullOrEmpty(PasswordHash) && PasswordHash != NoPasswordHash;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

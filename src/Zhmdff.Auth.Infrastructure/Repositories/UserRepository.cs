@@ -14,6 +14,7 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
         return await _context.Users
             .Include(u => u.UserRoles)
             .ThenInclude(ur => ur.Role)
+            .Include(u => u.SocialAccounts)
             .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Id == id);
     }

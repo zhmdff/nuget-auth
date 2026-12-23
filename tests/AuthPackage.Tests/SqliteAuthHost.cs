@@ -17,7 +17,7 @@ public sealed class SqliteAuthHost : IDisposable
 
     public CapturingMailSender Mail { get; } = new();
 
-    public SqliteAuthHost()
+    public SqliteAuthHost(Action<AuthPackageOptions>? configure = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -36,6 +36,7 @@ public sealed class SqliteAuthHost : IDisposable
             o.PasswordReset.Enabled = true;
             o.PasswordReset.ResendCooldownSeconds = 0;
             o.Password.BcryptWorkFactor = 4;
+            configure?.Invoke(o);
         });
         _services = services.BuildServiceProvider();
 

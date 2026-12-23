@@ -103,6 +103,8 @@ public class SocialUserInfo
     public string Provider { get; set; } = string.Empty;
     public string ProviderUserId { get; set; } = string.Empty;
     public string? Email { get; set; }
+    /// <summary>True only when the provider itself confirmed that this user owns the email today.</summary>
+    public bool EmailVerified { get; set; }
     public string? FullName { get; set; }
 }
 

@@ -71,21 +71,22 @@ public class GitHubAuthProvider : IOAuthProvider
 
         var userInfo = await client.GetFromJsonAsync<GitHubUserInfo>("https://api.github.com/user");
 
-        // GitHub users might not have a public email in the profile, fetch emails separately if needed
+        // The profile may have no public email, and only this list says whether an email is verified.
+        var emails = await client.GetFromJsonAsync<List<GitHubEmail>>("https://api.github.com/user/emails") ?? new();
         var email = userInfo?.Email;
         if (string.IsNullOrEmpty(email))
         {
-            var emails = await client.GetFromJsonAsync<List<GitHubEmail>>("https://api.github.com/user/emails");
-            email = emails?.FirstOrDefault(e => e.Primary && e.Verified)?.Email
-                    ?? emails?.FirstOrDefault(e => e.Primary)?.Email
-                    ?? emails?.FirstOrDefault()?.Email;
+            email = emails.FirstOrDefault(e => e.Primary && e.Verified)?.Email
+                    ?? emails.FirstOrDefault(e => e.Primary)?.Email
+                    ?? emails.FirstOrDefault()?.Email;
         }
 
         return new SocialUserInfo
         {
             Provider = ProviderName,
             ProviderUserId = userInfo!.Id.ToString(),
-            Email = email ?? "",
+            Email = email,
+            EmailVerified = emails.Any(e => e.Verified && string.Equals(e.Email, email, StringComparison.OrdinalIgnoreCase)),
             FullName = userInfo.Name ?? userInfo.Login
         };
     }

@@ -320,6 +320,19 @@ Set `Auth:OAuth:Enabled` (`AUTH_OAUTH_ENABLED`) to `true` **and** enable each pr
 | Facebook | `AUTH_FACEBOOK_ENABLED` | `AUTH_FACEBOOK_CLIENT_ID`, `AUTH_FACEBOOK_CLIENT_SECRET`, `AUTH_FACEBOOK_REDIRECT_URI` | `/auth/facebook/callback` |
 | Apple | `AUTH_APPLE_ENABLED` | `AUTH_APPLE_CLIENT_ID`, `AUTH_APPLE_TEAM_ID`, `AUTH_APPLE_KEY_ID`, `AUTH_APPLE_PRIVATE_KEY`, `AUTH_APPLE_REDIRECT_URI` | `/auth/apple/callback` |
 
+#### When the email already has an account
+
+| Provider verified the email | Existing account | Result |
+| :-- | :-- | :-- |
+| Yes | Confirmed, has a password | Asks for the password (`LinkRequired`) |
+| Yes | Confirmed, social login only | Links directly |
+| Yes | Not confirmed | Asks for the password, or gives the account to the email owner when `Auth:OAuth:ReplaceUnconfirmedAccounts` (`AUTH_OAUTH_REPLACE_UNCONFIRMED`) is `true` |
+| No | Any | Asks for the password |
+
+`ReplaceUnconfirmedAccounts` is `false` by default. It removes the old password, sessions, 2FA, phone number and other social logins, so turn it on only in projects that confirm emails from the start. SuperAdmin accounts are never replaced. An access token issued earlier still works until it expires.
+
+Google counts as verified for `@gmail.com` and Workspace addresses only. Facebook never counts, because it does not say whether the email is verified.
+
 Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Facebook|Apple}`.
 
 ### Audit Logging & Emergency Access
@@ -458,6 +471,16 @@ Limitations on `net6.0`:
 - **2FA login needs proof of the password step.** `/auth/login`, `/auth/confirm-link` and social login answer `RequiresTwoFactor` with an `MfaToken` and no `User`. Send `{ MfaToken, Code }` to `/auth/mfa/verify`; `UserId` is gone.
 - **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. The package has no route to turn 2FA off, so a user who changes phones needs your own admin action.
 - **Social linking uses a server-side token.** `/auth/confirm-link` takes `{ LinkToken, Password }`. `/auth/link-social` is removed, and `ProviderUserId` is gone from requests, responses, redirects and new audit entries.
+- **Social emails are confirmed only when the provider verified them.** 4.x marked every social email as confirmed. If you offered GitHub or Facebook login, reset `EmailConfirmed` for those users, because a confirmed account without a password is now linked directly to a verified login with the same email:
+
+  ```sql
+  -- adjust table and column names to your schema
+  UPDATE base_auth_user SET email_confirmed = false
+  WHERE id IN (SELECT user_id FROM user_social_accounts WHERE provider IN ('GitHub', 'Facebook'));
+  ```
+
+- **Linked accounts are loaded.** `User.SocialAccounts` is filled in login and refresh responses, `/auth/unlink-social` works, and users with only a social login can add a password through `/auth/forgot-password`.
+- **`Solo` mode:** when only one of `Auth:SuperAdmin:Email` and `Auth:SuperAdmin:Username` was set, users without a value in the other field passed as SuperAdmin at login. An empty setting now matches nobody.
 - **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has a new `EnableTwoFactorAsync`.
 - **`Zhmdff.Auth.Infrastructure.Design`** now has the same version number as the other packages.
 - **`Auth:Database:ExcludeSoftDeletedFromUniqueIndexes`** now also applies when you register the `DbContext` yourself. Before, it was ignored there and stayed `true`.
