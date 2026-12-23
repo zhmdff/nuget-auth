@@ -25,8 +25,8 @@ builder.Services.AddAuthPackage<ZhmdffAuthUser>(builder.Configuration, opt => {
     opt.CorsPolicyName = "SampleApp";
     // SuperAdmin credentials (required since defaults were removed in v3.3.0)
     opt.SuperAdmin.Username = "zhmdff";
-    opt.SuperAdmin.Email = "zhmdff@gmail.com";
-    opt.SuperAdmin.Password = "zHmdff09!";
+    opt.SuperAdmin.Email = "admin@example.com";
+    opt.SuperAdmin.Password = "ChangeMe123!";
 });
 
 var app = builder.Build();
