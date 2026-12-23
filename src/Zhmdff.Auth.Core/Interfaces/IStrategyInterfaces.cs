@@ -93,6 +93,17 @@ public interface IOAuthProvider
     Task<SocialUserInfo> ExchangeCodeAsync(string code);
 }
 
+/// <summary>Checks the ID tokens that Google's and Apple's own login windows give to a phone app.</summary>
+public interface ISocialTokenVerifier
+{
+    /// <summary>Null when the token is not valid for this app.</summary>
+    Task<SocialUserInfo?> VerifyGoogleAsync(string? idToken);
+    /// <summary>A one-time value that the app passes to Apple and that Apple puts in the ID token.</summary>
+    Task<string> CreateNonceAsync();
+    /// <summary>Null when the token, nonce or authorization code is not valid. Uses up the nonce and the code.</summary>
+    Task<SocialUserInfo?> VerifyAppleAsync(AppleTokenRequest request);
+}
+
 public interface IRegistrationPolicy<TUser> where TUser : BaseAuthUser
 {
     Task<Result> ValidateRegistrationAsync(RegisterRequest request, ClaimsPrincipal? caller = null);
@@ -106,6 +117,9 @@ public class SocialUserInfo
     /// <summary>True only when the provider itself confirmed that this user owns the email today.</summary>
     public bool EmailVerified { get; set; }
     public string? FullName { get; set; }
+    /// <summary>Encrypted refresh token to keep with the account. See <see cref="UserSocialAccount.ProviderRefreshToken"/>.</summary>
+    public string? ProtectedRefreshToken { get; set; }
+    public string? ClientId { get; set; }
 }
 
 public interface IAdminService

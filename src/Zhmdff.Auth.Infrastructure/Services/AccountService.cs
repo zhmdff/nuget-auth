@@ -191,6 +191,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
         if (user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
 
+        await _userRepository.LoadSocialAccountsAsync(user);
+        UpdateProviderToken(user, social);
+        await _unitOfWork.SaveChangesAsync();
+
         if (user.TwoFactorEnabled) return await RequireTwoFactorAsync(user);
 
         return await _tokenService.ProcessLoginAsync(user, metadata, "SocialLogin");
@@ -202,7 +206,11 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
         if (user.SocialAccounts.Any(sa => sa.Provider == social.Provider && sa.ProviderUserId == social.ProviderUserId))
+        {
+            UpdateProviderToken(user, social);
+            await _unitOfWork.SaveChangesAsync();
             return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
+        }
 
         // Check if this social account is already linked to ANOTHER user
         var existingOther = await _userRepository.GetBySocialProviderAsync(social.Provider, social.ProviderUserId);
@@ -222,8 +230,19 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         Provider = social.Provider,
         ProviderUserId = social.ProviderUserId,
         Email = social.Email,
-        LinkedAt = DateTime.UtcNow
+        LinkedAt = DateTime.UtcNow,
+        ProviderRefreshToken = social.ProtectedRefreshToken,
+        ProviderClientId = social.ClientId
     };
+
+    /// <summary>Keeps the newest provider token, which account deletion needs. Does not save.</summary>
+    private static void UpdateProviderToken(TUser user, SocialUserInfo social)
+    {
+        var account = user.SocialAccounts.FirstOrDefault(sa => sa.Provider == social.Provider && sa.ProviderUserId == social.ProviderUserId);
+        if (account == null || social.ProtectedRefreshToken == null) return;
+        account.ProviderRefreshToken = social.ProtectedRefreshToken;
+        account.ProviderClientId = social.ClientId;
+    }
 
     public async Task<AuthResult> ConfirmSocialLinkAsync(ConfirmLinkRequest request, RequestMetadata metadata)
     {
@@ -377,7 +396,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
         {
             Email = email,
             NormalizedEmail = email?.ToUpperInvariant(),
-            FullName = social.FullName,
+            FullName = social.FullName?.Length > 100 ? social.FullName[..100] : social.FullName, // column length
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             EmailConfirmed = email != null && social.EmailVerified,

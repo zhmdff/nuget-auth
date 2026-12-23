@@ -201,6 +201,10 @@ public class AuthPackageOptions
         var gRedirectUri = Get(config, "Auth:OAuth:Google:RedirectUri", "AUTH_GOOGLE_REDIRECT_URI");
         if (!string.IsNullOrEmpty(gRedirectUri)) opt.OAuth.Google.RedirectUri = gRedirectUri;
 
+        var gAudiences = Get(config, "Auth:OAuth:Google:AllowedAudiences", "AUTH_GOOGLE_ALLOWED_AUDIENCES");
+        if (!string.IsNullOrEmpty(gAudiences))
+            opt.OAuth.Google.AllowedAudiences = gAudiences.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
         // GitHub OAuth
         var githubEnabled = Get(config, "Auth:OAuth:GitHub:Enabled", "AUTH_GITHUB_ENABLED");
         if (!string.IsNullOrEmpty(githubEnabled) && bool.TryParse(githubEnabled, out var ghEnabled))
@@ -248,6 +252,12 @@ public class AuthPackageOptions
 
         var aRedirectUri = Get(config, "Auth:OAuth:Apple:RedirectUri", "AUTH_APPLE_REDIRECT_URI");
         if (!string.IsNullOrEmpty(aRedirectUri)) opt.OAuth.Apple.RedirectUri = aRedirectUri;
+
+        var aNativeClientId = Get(config, "Auth:OAuth:Apple:NativeClientId", "AUTH_APPLE_NATIVE_CLIENT_ID");
+        if (!string.IsNullOrEmpty(aNativeClientId)) opt.OAuth.Apple.NativeClientId = aNativeClientId;
+
+        var tokenKey = Get(config, "Auth:OAuth:TokenEncryptionKey", "AUTH_TOKEN_ENCRYPTION_KEY");
+        if (!string.IsNullOrEmpty(tokenKey)) opt.OAuth.TokenEncryptionKey = tokenKey;
 
         // Role Options
         var allowMultipleRoles = Get(config, "Auth:Role:AllowMultipleRoles", "AUTH_ROLE_ALLOW_MULTIPLE");
@@ -803,6 +813,13 @@ public class OAuthOptions
     /// </summary>
     public bool ReplaceUnconfirmedAccounts { get; set; } = false;
 
+    /// <summary>
+    /// 32 random bytes in base64. Encrypts the Apple refresh tokens kept for account deletion.
+    /// Required with <see cref="AppleOAuthOptions.NativeClientId"/>. If it changes, stored tokens can no longer be revoked.
+    /// Hierarchical key: <c>Auth:OAuth:TokenEncryptionKey</c> | Flat/env key: <c>AUTH_TOKEN_ENCRYPTION_KEY</c>
+    /// </summary>
+    public string? TokenEncryptionKey { get; set; }
+
     public GoogleOAuthOptions Google { get; set; } = new();
     public GitHubOAuthOptions GitHub { get; set; } = new();
     public FacebookOAuthOptions Facebook { get; set; } = new();
@@ -827,6 +844,11 @@ public class GoogleOAuthOptions
     /// <summary>OAuth callback URL. Defaults to <c>{BackendUrl}/auth/google/callback</c> when not set.
     /// Flat/env key: <c>AUTH_GOOGLE_REDIRECT_URI</c></summary>
     public string? RedirectUri { get; set; }
+
+    /// <summary>
+    /// Client IDs (web, iOS, Android) whose ID tokens are accepted by <c>/auth/google/token</c>. Empty (default) turns phone login off.
+    /// Flat/env key: <c>AUTH_GOOGLE_ALLOWED_AUDIENCES</c> (comma-separated)</summary>
+    public List<string> AllowedAudiences { get; set; } = new();
 
     /// <summary>OAuth state token TTL in minutes (default: 5). State tokens prevent CSRF during the OAuth flow.</summary>
     public int StateExpiryMinutes { get; set; } = 5;
@@ -879,6 +901,10 @@ public class AppleOAuthOptions
     /// <summary>Apple Services ID (not the App ID).
     /// Flat/env key: <c>AUTH_APPLE_CLIENT_ID</c></summary>
     public string ClientId { get; set; } = string.Empty;
+
+    /// <summary>The iOS app's bundle ID. Setting it turns on <c>/auth/apple/token</c>; <see cref="ClientId"/> is only for the web.
+    /// Flat/env key: <c>AUTH_APPLE_NATIVE_CLIENT_ID</c></summary>
+    public string NativeClientId { get; set; } = string.Empty;
 
     /// <summary>Apple Developer Team ID (10-character string from the Apple Developer portal).
     /// Flat/env key: <c>AUTH_APPLE_TEAM_ID</c></summary>

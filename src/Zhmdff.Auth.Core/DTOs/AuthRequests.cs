@@ -112,6 +112,21 @@ public record ConfirmEmailRequest(
     [property: StringLength(6, MinimumLength = 6, ErrorMessage = "Code must be exactly 6 digits.")]
     string Code);
 
+public record NonceResponse(string Nonce);
+
+public record GoogleTokenRequest(
+    [property: Required(ErrorMessage = "IdToken is required.")]
+    string IdToken);
+
+public record AppleTokenRequest(
+    [property: Required(ErrorMessage = "IdToken is required.")]
+    string IdToken,
+    [property: Required(ErrorMessage = "AuthorizationCode is required.")]
+    string AuthorizationCode,
+    [property: Required(ErrorMessage = "Nonce is required.")]
+    string Nonce,
+    string? FullName = null);
+
 public record UnlinkSocialRequest(
     [property: Required(ErrorMessage = "Provider is required.")]
     string Provider);

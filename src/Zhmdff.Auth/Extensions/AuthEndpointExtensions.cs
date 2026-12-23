@@ -35,6 +35,7 @@ public static class AuthEndpointExtensions
         MapPasswordManagementEndpoints<TUser>(group, authGroup, options);
         MapMfaEndpoints<TUser>(group, authGroup);
         MapSocialAuthEndpoints<TUser>(group, options);
+        MapSocialTokenEndpoints<TUser>(group, authGroup, options);
 
         return endpoints;
     }
@@ -107,6 +108,56 @@ public static class AuthEndpointExtensions
         group.MapPost("/mfa/verify", HandleMfaVerify<TUser>);
     }
 
+    /// <summary>For phone apps: the provider's own login window gives the app an ID token, without a browser redirect.</summary>
+    private static void MapSocialTokenEndpoints<TUser>(IEndpointRouteBuilder group, IEndpointRouteBuilder authGroup, AuthPackageOptions options)
+        where TUser : BaseAuthUser, new()
+    {
+        if (options.OAuth.Enabled && options.OAuth.Google.Enabled && options.OAuth.Google.AllowedAudiences.Any())
+        {
+            group.MapPost("/google/token", async (GoogleTokenRequest request, ISocialTokenVerifier verifier, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+                await LoginWithSocialToken(await verifier.VerifyGoogleAsync(request.IdToken), authService, context, opt));
+            authGroup.MapPost("/link/google", async (GoogleTokenRequest request, ISocialTokenVerifier verifier, IAuthService<TUser> authService, HttpContext context) =>
+                await LinkSocialToken(await verifier.VerifyGoogleAsync(request.IdToken), authService, context));
+        }
+
+        if (options.OAuth.Enabled && options.OAuth.Apple.Enabled && !string.IsNullOrWhiteSpace(options.OAuth.Apple.NativeClientId))
+        {
+            group.MapPost("/nonce", async (ISocialTokenVerifier verifier) => Results.Ok(new NonceResponse(await verifier.CreateNonceAsync())));
+            group.MapPost("/apple/token", async (AppleTokenRequest request, ISocialTokenVerifier verifier, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt) =>
+                await LoginWithSocialToken(await verifier.VerifyAppleAsync(request), authService, context, opt));
+            authGroup.MapPost("/link/apple", async (AppleTokenRequest request, ISocialTokenVerifier verifier, IAuthService<TUser> authService, HttpContext context) =>
+                await LinkSocialToken(await verifier.VerifyAppleAsync(request), authService, context));
+        }
+    }
+
+    private static IResult InvalidSocialToken() =>
+        Results.BadRequest(new AuthResult { Success = false, ErrorMessage = "The login with this provider could not be verified." });
+
+    private static async Task<IResult> LoginWithSocialToken<TUser>(SocialUserInfo? social, IAuthService<TUser> authService, HttpContext context, IOptions<AuthPackageOptions> opt)
+        where TUser : BaseAuthUser, new()
+    {
+        if (social == null) return InvalidSocialToken();
+
+        var result = await authService.SocialLoginAsync(social, GetMetadata(context));
+        if (!result.Success) return Results.BadRequest(result);
+
+        if (UsesCookies(context, opt.Value) && result.RefreshToken != null)
+            AppendRefreshTokenCookie(context, result.RefreshToken, opt.Value);
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> LinkSocialToken<TUser>(SocialUserInfo? social, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        if (social == null) return InvalidSocialToken();
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.LinkSocialAccountAsync(guid, social, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
     private static void MapSocialAuthEndpoints<TUser>(IEndpointRouteBuilder group, AuthPackageOptions options)
         where TUser : BaseAuthUser, new()
     {
@@ -145,7 +196,8 @@ public static class AuthEndpointExtensions
                 IDistributedCache cache,
                 IOptions<AuthPackageOptions> opt) =>
             {
-                var state = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                // Hex and not base64: providers put it in URLs, where a '+' comes back as a space.
+                var state = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 var entry = System.Text.Json.JsonSerializer.Serialize(new
                 {
                     returnUrl = returnUrl ?? "",
@@ -165,9 +217,9 @@ public static class AuthEndpointExtensions
             });
 
             // Callback: validate state, exchange code, issue tokens
-            group.MapGet($"/{callbackPath}", async (
-                string? code,
-                string? state,
+            // Apple posts a form when the name or email is requested; the others redirect with a query.
+            var callbackMethod = providerName == "Apple" ? HttpMethods.Post : HttpMethods.Get;
+            group.MapMethods($"/{callbackPath}", new[] { callbackMethod }, async (
                 IAuthService<TUser> authService,
                 HttpContext context,
                 IOptions<AuthPackageOptions> opt,
@@ -175,6 +227,13 @@ public static class AuthEndpointExtensions
             {
                 try
                 {
+                    string? code = context.Request.Query["code"], state = context.Request.Query["state"], appleUser = null;
+                    if (context.Request.HasFormContentType)
+                    {
+                        var form = await context.Request.ReadFormAsync();
+                        (code, state, appleUser) = (form["code"], form["state"], form["user"]);
+                    }
+
                     // Validate state (CSRF protection)
                     if (string.IsNullOrEmpty(state))
                         return OAuthRedirect(null, "invalid_state", opt.Value);
@@ -194,6 +253,7 @@ public static class AuthEndpointExtensions
                     var p = context.RequestServices.GetServices<IOAuthProvider>()
                                   .First(x => x.ProviderName == providerName);
                     var socialUser = await p.ExchangeCodeAsync(code);
+                    socialUser.FullName ??= ReadAppleName(appleUser);
                     var authResult = await authService.SocialLoginAsync(socialUser, GetMetadata(context), context.User);
 
                     if (!authResult.Success)
@@ -218,6 +278,24 @@ public static class AuthEndpointExtensions
                     return OAuthRedirect(null, "social_auth_error", opt.Value);
                 }
             });
+        }
+    }
+
+    /// <summary>The "user" field that Apple sends on the first login only. Browsers can change it, so nothing but the name is used.</summary>
+    internal static string? ReadAppleName(string? userJson)
+    {
+        if (string.IsNullOrEmpty(userJson)) return null;
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(userJson);
+            var name = json.RootElement.GetProperty("name");
+            string? Part(string key) => name.TryGetProperty(key, out var part) ? part.GetString() : null;
+            var fullName = $"{Part("firstName")} {Part("lastName")}".Trim();
+            return fullName.Length == 0 ? null : fullName;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return null; // a missing name must not stop the login
         }
     }
 

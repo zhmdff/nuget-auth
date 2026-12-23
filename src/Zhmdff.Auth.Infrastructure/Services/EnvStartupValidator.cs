@@ -131,6 +131,13 @@ public class EnvStartupValidator
                     errors.Add("Apple OAuth is enabled but AUTH_APPLE_PRIVATE_KEY is not set.");
                 if (string.IsNullOrWhiteSpace(_options.OAuth.Apple.RedirectUri) && string.IsNullOrWhiteSpace(_options.BackendUrl))
                     errors.Add("Apple OAuth is enabled but neither AUTH_APPLE_REDIRECT_URI nor AUTH_BACKEND_URL is set.");
+                if (!string.IsNullOrWhiteSpace(_options.OAuth.Apple.NativeClientId) && string.IsNullOrWhiteSpace(_options.OAuth.TokenEncryptionKey))
+                    errors.Add("AUTH_APPLE_NATIVE_CLIENT_ID is set but AUTH_TOKEN_ENCRYPTION_KEY is not.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(_options.OAuth.TokenEncryptionKey) && !ProviderTokenProtector.IsValidKey(_options.OAuth.TokenEncryptionKey))
+            {
+                errors.Add("AUTH_TOKEN_ENCRYPTION_KEY must be 32 random bytes in base64.");
             }
         }
 

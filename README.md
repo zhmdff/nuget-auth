@@ -338,6 +338,22 @@ Set `Auth:OAuth:Enabled` (`AUTH_OAUTH_ENABLED`) to `true` **and** enable each pr
 | Facebook | `AUTH_FACEBOOK_ENABLED` | `AUTH_FACEBOOK_CLIENT_ID`, `AUTH_FACEBOOK_CLIENT_SECRET`, `AUTH_FACEBOOK_REDIRECT_URI` | `/auth/facebook/callback` |
 | Apple | `AUTH_APPLE_ENABLED` | `AUTH_APPLE_CLIENT_ID`, `AUTH_APPLE_TEAM_ID`, `AUTH_APPLE_KEY_ID`, `AUTH_APPLE_PRIVATE_KEY`, `AUTH_APPLE_REDIRECT_URI` | `/auth/apple/callback` |
 
+#### Google and Apple login in a phone app
+
+The phone's own login window gives the app an ID token, which the app sends to the server:
+
+| Setting | Flat / Env Key | Purpose |
+| :-- | :-- | :-- |
+| `Auth:OAuth:Google:AllowedAudiences` | `AUTH_GOOGLE_ALLOWED_AUDIENCES` | Comma-separated client IDs (web, iOS, Android). Maps the Google phone routes; empty leaves them off |
+| `Auth:OAuth:Apple:NativeClientId` | `AUTH_APPLE_NATIVE_CLIENT_ID` | The iOS bundle ID. Maps the Apple phone routes and `/auth/nonce` |
+| `Auth:OAuth:TokenEncryptionKey` | `AUTH_TOKEN_ENCRYPTION_KEY` | 32 random bytes in base64 (`openssl rand -base64 32`). Required with `NativeClientId`; encrypts Apple's refresh token, which account deletion needs. Keep it: with another key, stored tokens can no longer be revoked |
+
+For Apple, first call `/auth/nonce` and pass the value to Apple's login **unchanged**, because the ID token must contain exactly that nonce. Send `AuthorizationCode` right away, it expires after a few minutes. Apple gives the name to the app only on the first login, so send it as `FullName`.
+
+If users hide their email, Apple forwards your mail only after you register the sender address in the Apple developer account.
+
+Apple login in the browser needs a real HTTPS domain. Apple answers with a `POST` to `/auth/apple/callback`.
+
 #### When the email already has an account
 
 | Provider verified the email | Existing account | Result |
@@ -392,7 +408,11 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/email/send-code` | JWT | None | Only mapped when `Auth:EmailConfirmation:Enabled = true` |
 | `POST` | `/auth/email/confirm` | JWT | `ConfirmEmailRequest` | Only mapped when `Auth:EmailConfirmation:Enabled = true` |
 | `GET` | `/auth/{provider}` | Anonymous | Query: `returnUrl` | Starts OAuth flow for enabled providers |
-| `GET` | `/auth/{callbackPath}` | Anonymous | Query: `code`, `state` | Handles OAuth callback with one-time CSRF state |
+| `GET` | `/auth/{callbackPath}` | Anonymous | Query: `code`, `state` | Handles OAuth callback with one-time CSRF state (`POST` for Apple) |
+| `POST` | `/auth/nonce` | Anonymous | None | Returns a one-time `Nonce` for Apple login in the app, valid for 10 minutes |
+| `POST` | `/auth/google/token` | Anonymous | `GoogleTokenRequest` | Phone login. Same answers as `/auth/login`, including `LinkRequired` |
+| `POST` | `/auth/apple/token` | Anonymous | `AppleTokenRequest` | Phone login. Same answers as `/auth/login`, including `LinkRequired` |
+| `POST` | `/auth/link/google`, `/auth/link/apple` | JWT | Same as above | Links the provider to the logged-in user |
 
 #### Mobile clients
 
@@ -499,6 +519,8 @@ Limitations on `net6.0`:
 - **Registration returns a refresh token** and sets the refresh cookie, unless a logged-in caller creates the user. Errors no longer include database details.
 - **`/auth/logout` also accepts the refresh token in the body.** Mobile clients send `X-Auth-Client: mobile` and get no cookies.
 - **`ResendCooldownSeconds` now works.** It was ignored, so a second reset code within 60 seconds was sent. Now it is not, and the answer stays the same.
+- **Migration:** new columns `Purpose` in `PasswordResetOtps`, and `ProviderRefreshToken` and `ProviderClientId` in `UserSocialAccounts`.
+- **Apple login in the browser works.** The callback is `POST` now. The OAuth `state` no longer contains `+`, which GitHub, Facebook and Apple could return as a space and so fail the login with `invalid_state`.
 - **Social emails are confirmed only when the provider verified them.** 4.x marked every social email as confirmed. If you offered GitHub or Facebook login, reset `EmailConfirmed` for those users, because a confirmed account without a password is now linked directly to a verified login with the same email:
 
   ```sql

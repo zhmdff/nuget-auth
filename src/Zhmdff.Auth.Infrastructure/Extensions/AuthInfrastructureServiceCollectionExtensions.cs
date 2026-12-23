@@ -179,9 +179,14 @@ public static class AuthInfrastructureServiceCollectionExtensions
 
         services.TryAddScoped<IAdminService, AdminService<TUser>>();
 
+        services.AddHttpClient();
+        services.TryAddSingleton<ProviderTokenProtector>();
+        services.TryAddSingleton<SocialIdTokenValidator>(_ => new SocialIdTokenValidator());
+        services.TryAddScoped<AppleTokenClient>();
+        services.TryAddScoped<ISocialTokenVerifier, SocialTokenVerifier>();
+
         if (options.OAuth.Enabled)
         {
-            services.AddHttpClient();
             if (options.OAuth.Google.Enabled) services.AddScoped<IOAuthProvider, GoogleAuthProvider>();
             if (options.OAuth.GitHub.Enabled) services.AddScoped<IOAuthProvider, GitHubAuthProvider>();
             if (options.OAuth.Facebook.Enabled) services.AddScoped<IOAuthProvider, FacebookAuthProvider>();
