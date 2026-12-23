@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Json;
@@ -20,6 +21,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             // Replace DB with In-Memory
             var descriptor = services.SingleOrDefault(d => d.ServiceType == typeof(DbContextOptions<AuthDbContext<ZhmdffAuthUser>>));
             if (descriptor != null) services.Remove(descriptor);
+#if NET9_0_OR_GREATER
+            // Since EF Core 9 the provider choice is a registration of its own.
+            services.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<AuthDbContext<ZhmdffAuthUser>>>();
+#endif
 
             services.AddDbContext<AuthDbContext<ZhmdffAuthUser>>(options =>
             {

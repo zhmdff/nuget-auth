@@ -10,7 +10,7 @@ namespace Zhmdff.Auth;
 /// <see cref="AuthDbContext{TUser}"/> at design time, without booting the full host.
 /// <br/><br/>
 /// <b>REQUIRED</b>: Your project must reference
-/// <c>Microsoft.EntityFrameworkCore.Design</c> (any 8.x or 9.x version) for
+/// <c>Microsoft.EntityFrameworkCore.Design</c> (the version that matches your EF Core) for
 /// <c>dotnet ef</c> commands to work. Add it with:
 /// <code>dotnet add package Microsoft.EntityFrameworkCore.Design</code>
 /// <br/><br/>

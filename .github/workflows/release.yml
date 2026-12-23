@@ -32,16 +32,18 @@ jobs:
           dotnet-version: |
             6.0.x
             8.0.x
+            10.0.x
 
       - name: Versioning
         if: github.event.inputs.version_type != 'none'
         run: |
-          # All three packages release in lockstep — Zhmdff.Auth depends on the
+          # All four packages release in lockstep — Zhmdff.Auth depends on the
           # other two at the exact same version (see Zhmdff.Auth.csproj ProjectReferences).
           CSPROJS=(
             "src/Zhmdff.Auth/Zhmdff.Auth.csproj"
             "src/Zhmdff.Auth.Core/Zhmdff.Auth.Core.csproj"
             "src/Zhmdff.Auth.Infrastructure/Zhmdff.Auth.Infrastructure.csproj"
+            "src/Zhmdff.Auth.Infrastructure.Design/Zhmdff.Auth.Infrastructure.Design.csproj"
           )
 
           CURRENT_VERSION=$(grep -oP '(?<=<Version>).*?(?=</Version>)' "${CSPROJS[0]}")
@@ -90,6 +92,7 @@ jobs:
           # Core/Infrastructure must be pushed before/with Zhmdff.Auth — it depends on them.
           dotnet pack src/Zhmdff.Auth.Core/Zhmdff.Auth.Core.csproj -c Release --output dist
           dotnet pack src/Zhmdff.Auth.Infrastructure/Zhmdff.Auth.Infrastructure.csproj -c Release --output dist
+          dotnet pack src/Zhmdff.Auth.Infrastructure.Design/Zhmdff.Auth.Infrastructure.Design.csproj -c Release --output dist
           dotnet pack src/Zhmdff.Auth/Zhmdff.Auth.csproj -c Release --output dist
 
       - name: NuGet login (OIDC)

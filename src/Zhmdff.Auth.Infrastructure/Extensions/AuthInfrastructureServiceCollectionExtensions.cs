@@ -58,10 +58,11 @@ public static class AuthInfrastructureServiceCollectionExtensions
         where TUser : BaseAuthUser, new()
         where TContext : AuthDbContext<TUser>
     {
+        // Before the early return: the option also applies to a context the app registered itself.
+        AuthDbContext<TUser>.ExcludeSoftDeletedFromUniqueIndexes = options.Database.ExcludeSoftDeletedFromUniqueIndexes;
+
         if (services.Any(s => s.ServiceType == typeof(TContext)))
             return;
-
-        AuthDbContext<TUser>.ExcludeSoftDeletedFromUniqueIndexes = options.Database.ExcludeSoftDeletedFromUniqueIndexes;
 
         services.AddDbContext<TContext>(db =>
         {

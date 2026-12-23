@@ -48,8 +48,13 @@ public class AuditFlushService : BackgroundService
             if (batch.Count > 0)
                 await PersistAsync(batch);
         }
+    }
 
-        // Drain remaining entries on graceful shutdown
+    // Drains here and not in ExecuteAsync: on .NET 10 a host that stops early never runs ExecuteAsync.
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+
         var remaining = new List<AuditLog>();
         while (_channel.Reader.TryRead(out var log))
             remaining.Add(log);

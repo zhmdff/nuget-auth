@@ -1,6 +1,6 @@
 # Zhmdff.Auth
 
-**Version:** `4.3.0` | **Target Frameworks:** `net6.0;net8.0` | **License:** MIT
+**Version:** `5.0.0` | **Target Frameworks:** `net6.0;net8.0;net10.0` | **License:** MIT
 
 Modular authentication and identity management library for ASP.NET Core. Provides JWT authentication with rotating refresh tokens, dynamic RBAC, multi-identifier login (email, phone, username), TOTP 2FA, device trust, social OAuth, password reset via email OTP, emergency break-glass access, batch audit logging, and pre-built Minimal API endpoints.
 
@@ -13,7 +13,7 @@ Modular authentication and identity management library for ASP.NET Core. Provide
 | [`Zhmdff.Auth`](https://www.nuget.org/packages/Zhmdff.Auth) | Minimal API endpoints, middleware, JWT/CORS/rate-limit/antiforgery setup, permission authorization policies | Yes |
 | [`Zhmdff.Auth.Core`](https://www.nuget.org/packages/Zhmdff.Auth.Core) | Entities, DTOs, interfaces, configuration options, and helpers | No |
 | [`Zhmdff.Auth.Infrastructure`](https://www.nuget.org/packages/Zhmdff.Auth.Infrastructure) | EF Core `AuthDbContext<TUser>`, repositories, services, mail senders, OAuth providers, and default strategies (`AddAuthPackageCore`) | No |
-| [`Zhmdff.Auth.Infrastructure.Design`](https://www.nuget.org/packages/Zhmdff.Auth.Infrastructure.Design) | Design-time `dotnet ef` factory (`BaseAuthDbContextFactory`) — `net8.0` only | No |
+| [`Zhmdff.Auth.Infrastructure.Design`](https://www.nuget.org/packages/Zhmdff.Auth.Infrastructure.Design) | Design-time `dotnet ef` factory (`BaseAuthDbContextFactory`) — `net8.0` and `net10.0` | No |
 
 > **Non-web / mobile / AOT consumers:** Reference only `Zhmdff.Auth.Core` and `Zhmdff.Auth.Infrastructure`. Neither pulls in `Microsoft.AspNetCore.App` or `Microsoft.EntityFrameworkCore.Design`.
 
@@ -93,6 +93,21 @@ app.MapAdminEndpoints<ApplicationUser>();  // /admin/*
 
 app.Run();
 ```
+
+#### PostgreSQL: use snake_case names
+
+The unique indexes filter on a column named `is_deleted`, so PostgreSQL projects need snake_case names. Without them the first migration fails. Install `EFCore.NamingConventions` (the version that matches your EF Core) and register the context **before** `AddAuthPackage`, which then skips its own setup:
+
+```csharp
+builder.Services.AddDbContext<AppDbContext>(o =>
+    o.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
+
+builder.Services.AddAuthPackage<ApplicationUser, AppDbContext>(builder.Configuration);
+```
+
+Create migrations from this context. `BaseAuthDbContextFactory` does not apply the naming convention.
+
+Do not turn on `EnableRetryOnFailure`. The package opens its own transactions, and EF Core refuses that together with automatic retry.
 
 ### 4. Production `appsettings.json` Template
 
@@ -414,14 +429,22 @@ builder.Services.AddAuthPackage<ApplicationUser, AppDbContext>(builder.Configura
 
 ## .NET 6 Support
 
-Packages multi-target **`net6.0;net8.0`**. `.NET 6` is end-of-life; prefer `.NET 8` for new projects.
+Packages multi-target **`net6.0;net8.0;net10.0`**, and NuGet picks the right build for each project. `.NET 6` is end-of-life; prefer `.NET 10` for new projects.
 
 Limitations on `net6.0`:
 
 - **Rate limiting is unavailable** (introduced in ASP.NET Core 7). Setting `Auth:RateLimit:EnableRateLimiting = true` throws at startup. Leave it `false` and rate-limit `/auth` at your reverse proxy.
 - Refresh cookies omit the `Partitioned` (CHIPS) attribute.
 - Bulk token revocation and OTP attempt counting load and save rows instead of a single SQL `UPDATE`.
-- `Zhmdff.Auth.Infrastructure.Design` remains `net8.0`-only.
+- `Zhmdff.Auth.Infrastructure.Design` is not available (`net8.0` and `net10.0` only).
+
+---
+
+## Upgrading to 5.0.0
+
+- **`net10.0` target:** uses EF Core 10. Since EF Core 9, `Migrate()` stops with an error when the model has changes without a migration, so create the migration before starting the app.
+- **`Zhmdff.Auth.Infrastructure.Design`** now has the same version number as the other packages.
+- **`Auth:Database:ExcludeSoftDeletedFromUniqueIndexes`** now also applies when you register the `DbContext` yourself. Before, it was ignored there and stayed `true`.
 
 ---
 
