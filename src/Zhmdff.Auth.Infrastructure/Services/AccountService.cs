@@ -103,10 +103,10 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
         }
 
-        if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
+        if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid credentials", User = UserDto.FromUser(user, null) };
         if (user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "Account does not exist" };
-        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive" };
-        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+        if (!user.IsActive) return new AuthResult { Success = false, ErrorMessage = "Account is inactive", User = UserDto.FromUser(user, null) };
+        if (_lockoutPolicy.IsLockedOut(user)) return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd, User = UserDto.FromUser(user, null) };
 
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
@@ -114,9 +114,9 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
             await _eventHandler.OnLoginFailureAsync(request.Identifier, "Invalid password");
 
             if (_lockoutPolicy.IsLockedOut(user))
-                return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd };
+                return new AuthResult { Success = false, ErrorMessage = "Account is temporarily locked", LockoutEnd = user.LockoutEnd, User = UserDto.FromUser(user, null) };
 
-            return new AuthResult { Success = false, ErrorMessage = "Invalid credentials" };
+            return new AuthResult { Success = false, ErrorMessage = "Invalid credentials", User = UserDto.FromUser(user, null) };
         }
 
         // With 2FA the counter is cleared by MfaService after a correct code; clearing it here would let
@@ -203,7 +203,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
     public async Task<AuthResult> LinkSocialAccountAsync(Guid userId, SocialUserInfo social, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
-        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
         if (user.SocialAccounts.Any(sa => sa.Provider == social.Provider && sa.ProviderUserId == social.ProviderUserId))
         {
@@ -293,7 +293,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
     public async Task<AuthResult> UnlinkSocialAccountAsync(Guid userId, string provider, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
-        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
         var account = user.SocialAccounts.FirstOrDefault(a => a.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase));
         if (account == null) return new AuthResult { Success = false, ErrorMessage = $"No {provider} account linked." };
@@ -314,7 +314,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
     public async Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
-        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
         if (request.FullName != null) user.FullName = request.FullName;
         if (request.ProfilePhotoUrl != null) user.ProfilePhotoUrl = request.ProfilePhotoUrl;
@@ -331,7 +331,7 @@ public class AccountService<TUser> : BaseAuthService<TUser>, IAccountService<TUs
     public async Task<AuthResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
-        if (user == null) return new AuthResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted) return new AuthResult { Success = false, ErrorMessage = "User not found" };
 
         // Users can change password even if linked with social
         if (!_passwordHasher.VerifyPassword(currentPassword, user.PasswordHash) && user.PasswordHash != BaseAuthUser.NoPasswordHash)

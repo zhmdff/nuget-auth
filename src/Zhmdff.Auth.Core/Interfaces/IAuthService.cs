@@ -32,6 +32,11 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);
     /// <summary>Finishes a login that answered RequiresTwoFactor. The token proves the first step was passed.</summary>
     Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata);
+    /// <summary>
+    /// Deletes the user's personal data for good, at their own request. The row stays, without personal data.
+    /// Then calls <see cref="IAuthEventHandler.OnUserDeletedAsync"/>.
+    /// </summary>
+    Task<AuthResult> DeleteAccountAsync(Guid userId, AccountDeletionProof proof, RequestMetadata metadata);
     Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata);
     Task<AuthResult> RedeemDeviceTrustTokenAsync(string deviceToken, RequestMetadata metadata);
     Task ForgetDeviceTrustTokenAsync(string deviceToken);

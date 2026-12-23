@@ -369,6 +369,26 @@ Google counts as verified for `@gmail.com` and Workspace addresses only. Faceboo
 
 Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Facebook|Apple}`.
 
+### Account Deletion
+
+The package has no route for this, because your app usually has its own data to delete too. Call it from your own endpoint:
+
+```csharp
+app.MapPost("/me/delete", async (AccountDeletionProof proof, ClaimsPrincipal caller, HttpContext http, IAuthService<AppUser> auth) =>
+{
+    var userId = Guid.Parse(caller.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    var metadata = new RequestMetadata(http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString());
+    return Results.Ok(await auth.DeleteAccountAsync(userId, proof, metadata));
+}).RequireAuthorization();
+```
+
+- **Proof:** `Password` when the user has one, otherwise `GoogleIdToken` or `Apple` from a new login with the linked account. Wrong passwords count toward lockout. Users with only a GitHub or Facebook login must first set a password through `/auth/forgot-password`.
+- **What happens:** the Apple login is revoked at Apple, sessions, codes, roles and linked accounts are deleted, and personal data is emptied on the user row and in audit logs. The row itself stays, so your own tables can keep pointing to it. The email and social accounts can register again.
+- **Your own data:** delete it in `IAuthEventHandler.OnUserDeletedAsync`. Columns you added to the user entity are not emptied by the package. An exception there is logged, and the account stays deleted.
+- **Access tokens** issued before the deletion work until they expire, also in your own endpoints.
+
+With several servers, an audit entry about the user that still waits in the memory of another server is stored a few seconds later with its data. Set `Auth:Audit:EnableBatchLogging` to `false` to avoid that.
+
 ### Audit Logging & Emergency Access
 
 | Hierarchical Key | Flat / Env Key | Default | Description |
@@ -533,6 +553,8 @@ Limitations on `net6.0`:
 - **`Solo` mode:** when only one of `Auth:SuperAdmin:Email` and `Auth:SuperAdmin:Username` was set, users without a value in the other field passed as SuperAdmin at login. An empty setting now matches nobody.
 - **Own `IPasswordResetOtpRepository`:** `GetLatestValidByUserIdAsync`, `InvalidateAllForUserAsync` and `CountCreatedSinceAsync` take an `OtpPurpose` and must filter by it.
 - **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has a new `EnableTwoFactorAsync`.
+- **Account deletion:** `IAuthService` has a new `DeleteAccountAsync`, see [Account Deletion](#account-deletion). Own `IUserRepository`: implement `EraseAsync`, and skip deleted users in `GetByEmailAsync`, `GetByUsernameAsync` and `GetByPhoneNumberAsync`.
+- **Soft-deleted users can register again** with the same email, username or phone. To block a person, deactivate the account instead of deleting it.
 - **`Zhmdff.Auth.Infrastructure.Design`** now has the same version number as the other packages.
 - **`Auth:Database:ExcludeSoftDeletedFromUniqueIndexes`** now also applies when you register the `DbContext` yourself. Before, it was ignored there and stayed `true`.
 

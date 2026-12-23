@@ -39,7 +39,8 @@ public class AuditFlushServiceTests
             channel,
             CreateScopeFactory(repo),
             options,
-            new Mock<ILogger<AuditFlushService>>().Object);
+            new Mock<ILogger<AuditFlushService>>().Object,
+            new RecentlyErasedUsers());
     }
 
     [Fact]
@@ -92,7 +93,7 @@ public class AuditFlushServiceTests
             .ThrowsAsync(new InvalidOperationException("DB error"));
         var logger = new Mock<ILogger<AuditFlushService>>();
         var options = new AuditOptions { EnableBatchLogging = true, BatchSize = 100, FlushIntervalSeconds = 5 };
-        var service = new AuditFlushService(channel, CreateScopeFactory(repo.Object), options, logger.Object);
+        var service = new AuditFlushService(channel, CreateScopeFactory(repo.Object), options, logger.Object, new RecentlyErasedUsers());
 
         // Should not throw
         await service.PersistAsync(new List<AuditLog> { new() { ActionType = "X" } });

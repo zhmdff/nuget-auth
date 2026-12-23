@@ -35,7 +35,7 @@ public class MfaService<TUser> : IMfaService<TUser> where TUser : BaseAuthUser, 
     public async Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
     {
         var user = await _userRepository.GetByIdAsync(userId);
-        if (user == null) return new TwoFactorSetupResult { Success = false, ErrorMessage = "User not found" };
+        if (user == null || user.IsDeleted) return new TwoFactorSetupResult { Success = false, ErrorMessage = "User not found" };
         if (user.TwoFactorEnabled) return new TwoFactorSetupResult { Success = false, ErrorMessage = "Two-factor authentication is already on" };
 
         var secretBytes = KeyGeneration.GenerateRandomKey(20);

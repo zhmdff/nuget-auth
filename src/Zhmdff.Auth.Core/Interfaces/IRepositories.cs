@@ -7,6 +7,7 @@ public interface IUserRepository<TUser> where TUser : BaseAuthUser
     Task<TUser?> GetByIdAsync(Guid id);
     /// <summary>The user row alone (one query, identity-map aware) — no UserRoles/Role graph. Use when roles are read separately.</summary>
     Task<TUser?> FindByIdAsync(Guid id);
+    /// <summary>Like the two methods below, skips deleted users: their email, username and phone can be used again.</summary>
     Task<TUser?> GetByEmailAsync(string normalizedEmail);
     Task<TUser?> GetByUsernameAsync(string normalizedUsername);
     Task<TUser?> GetByPhoneNumberAsync(string normalizedPhone);
@@ -17,6 +18,11 @@ public interface IUserRepository<TUser> where TUser : BaseAuthUser
     Task<bool> AnyWithRoleAsync(string roleName);
     Task<TUser?> GetBySocialProviderAsync(string provider, string providerUserId);
     Task LoadSocialAccountsAsync(TUser user);
+    /// <summary>
+    /// Deletes everything that belongs to the user, clears personal data on the user row and in audit logs, and marks the
+    /// row as deleted. Must run in a transaction; the caller saves.
+    /// </summary>
+    Task EraseAsync(TUser user);
 }
 
 public interface IRefreshTokenRepository

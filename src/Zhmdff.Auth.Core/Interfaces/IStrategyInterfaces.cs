@@ -70,6 +70,11 @@ public interface IAuthEventHandler
     Task OnRoleAssignedAsync(BaseAuthUser user, string roleName);
     Task OnAccountLockedAsync(BaseAuthUser user);
     Task OnEmergencyAccessUsedAsync(string ipAddress);
+    /// <summary>
+    /// Called after a user deleted their account, to delete your own data about them. Only the Id is left on <paramref name="user"/>.
+    /// The deletion cannot be undone at this point, so an exception is logged and does not reach the caller.
+    /// </summary>
+    Task OnUserDeletedAsync(BaseAuthUser user) => Task.CompletedTask;
 }
 
 public interface IPermissionResolver

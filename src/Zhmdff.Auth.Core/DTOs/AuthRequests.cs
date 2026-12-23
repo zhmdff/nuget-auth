@@ -127,6 +127,12 @@ public record AppleTokenRequest(
     string Nonce,
     string? FullName = null);
 
+/// <summary>
+/// Shows that the person asking to delete an account is its owner. The password if the account has one,
+/// otherwise a new login with a linked Google or Apple account.
+/// </summary>
+public record AccountDeletionProof(string? Password = null, string? GoogleIdToken = null, AppleTokenRequest? Apple = null);
+
 public record UnlinkSocialRequest(
     [property: Required(ErrorMessage = "Provider is required.")]
     string Provider);

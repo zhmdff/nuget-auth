@@ -72,6 +72,9 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
     public Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
         => _inner.VerifyTwoFactorAsync(mfaToken, code, metadata);
 
+    public Task<AuthResult> DeleteAccountAsync(Guid userId, AccountDeletionProof proof, RequestMetadata metadata)
+        => _inner.DeleteAccountAsync(userId, proof, metadata);
+
     public Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
         => _inner.UpdateProfileAsync(userId, request, metadata);
 

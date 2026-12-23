@@ -51,6 +51,12 @@ public sealed class SqliteAuthHost : IDisposable
         return await call(scope.ServiceProvider.GetRequiredService<IAuthService<ZhmdffAuthUser>>());
     }
 
+    public async Task<T> ServiceAsync<TService, T>(Func<TService, Task<T>> call) where TService : notnull
+    {
+        using var scope = _services.CreateScope();
+        return await call(scope.ServiceProvider.GetRequiredService<TService>());
+    }
+
     public async Task<T> DbAsync<T>(Func<AuthDbContext<ZhmdffAuthUser>, Task<T>> call)
     {
         using var scope = _services.CreateScope();
@@ -80,6 +86,10 @@ public sealed class SqliteAuthHost : IDisposable
         await db.SaveChangesAsync();
         return user;
     }
+
+    /// <summary>Stores the waiting audit entries like the background service does.</summary>
+    public Task FlushAuditAsync() =>
+        ActivatorUtilities.CreateInstance<AuditFlushService>(_services).PersistAsync(DrainAudit());
 
     /// <summary>Audit entries written so far that no background service has stored yet.</summary>
     public List<AuditLog> DrainAudit()

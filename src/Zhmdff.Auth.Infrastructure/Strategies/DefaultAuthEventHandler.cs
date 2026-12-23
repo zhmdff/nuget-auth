@@ -49,6 +49,12 @@ public class DefaultAuthEventHandler : IAuthEventHandler
         return Task.CompletedTask;
     }
 
+    public Task OnUserDeletedAsync(BaseAuthUser user)
+    {
+        _logger.LogInformation("User {UserId} deleted their account.", user.Id);
+        return Task.CompletedTask;
+    }
+
     public Task OnEmergencyAccessUsedAsync(string ipAddress)
     {
         _logger.LogCritical("[EMERGENCY ACCESS] Emergency access token issued from IP {IPAddress}.", ipAddress);

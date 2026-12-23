@@ -24,19 +24,19 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
     public virtual async Task<TUser?> GetByEmailAsync(string normalizedEmail)
     {
         return await _context.Users
-            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail);
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail && !u.IsDeleted);
     }
 
     public virtual async Task<TUser?> GetByUsernameAsync(string normalizedUsername)
     {
         return await _context.Users
-            .FirstOrDefaultAsync(u => u.NormalizedUserName == normalizedUsername);
+            .FirstOrDefaultAsync(u => u.NormalizedUserName == normalizedUsername && !u.IsDeleted);
     }
 
     public virtual async Task<TUser?> GetByPhoneNumberAsync(string normalizedPhone)
     {
         return await _context.Users
-            .FirstOrDefaultAsync(u => u.NormalizedPhoneNumber == normalizedPhone);
+            .FirstOrDefaultAsync(u => u.NormalizedPhoneNumber == normalizedPhone && !u.IsDeleted);
     }
 
     public virtual async Task<TUser?> GetByIdentifierAsync(string identifier)
@@ -103,5 +103,48 @@ public class UserRepository<TUser> : BaseRepository<TUser, TUser>, IUserReposito
         await _context.Entry(user)
             .Collection(u => u.SocialAccounts)
             .LoadAsync();
+    }
+
+    public virtual async Task EraseAsync(TUser user)
+    {
+        // First, while the identifiers are still known: failed logins are stored without a user ID.
+        await EraseAuditLogsAsync(user.Id, RecentlyErasedUsers.IdentifiersOf(user));
+
+        _context.UserSocialAccounts.RemoveRange(await _context.UserSocialAccounts.Where(x => x.UserId == user.Id).ToListAsync());
+        _context.UserRoles.RemoveRange(await _context.UserRoles.Where(x => x.UserId == user.Id).ToListAsync());
+        _context.RefreshTokens.RemoveRange(await _context.RefreshTokens.Where(x => x.UserId == user.Id).ToListAsync());
+        _context.DeviceTrustTokens.RemoveRange(await _context.DeviceTrustTokens.Where(x => x.UserId == user.Id).ToListAsync());
+        _context.PasswordResetOtps.RemoveRange(await _context.PasswordResetOtps.Where(x => x.UserId == user.Id).ToListAsync());
+        _context.PasswordHistories.RemoveRange(await _context.PasswordHistories.Where(x => x.UserId == user.Id).ToListAsync());
+
+        user.Email = user.NormalizedEmail = null;
+        user.UserName = user.NormalizedUserName = null;
+        user.PhoneNumber = user.NormalizedPhoneNumber = null;
+        user.FullName = null;
+        user.ProfilePhotoUrl = null;
+        user.EmailConfirmed = user.PhoneNumberConfirmed = false;
+        user.TwoFactorEnabled = false;
+        user.TwoFactorSecret = null;
+        user.PasswordHash = BaseAuthUser.DeletedPasswordHash;
+        user.IsActive = false;
+        user.IsDeleted = true;
+    }
+
+    private async Task EraseAuditLogsAsync(Guid userId, List<string> identifiers)
+    {
+        var id = userId.ToString();
+        var logs = _context.AuditLogs.Where(l =>
+            l.UserId == userId ||
+            (l.EntityName == "User" && l.EntityId == id) ||
+            (l.Identifier != null && identifiers.Contains(l.Identifier.ToUpper())));
+#if NET7_0_OR_GREATER
+        await logs.ExecuteUpdateAsync(s => s
+            .SetProperty(l => l.Identifier, (string?)null)
+            .SetProperty(l => l.IPAddress, (string?)null)
+            .SetProperty(l => l.UserAgent, (string?)null)
+            .SetProperty(l => l.AdditionalData, (string?)null));
+#else
+        foreach (var log in await logs.ToListAsync()) RecentlyErasedUsers.Clear(log);
+#endif
     }
 }

@@ -144,6 +144,8 @@ public static class AuthInfrastructureServiceCollectionExtensions
         services.TryAddScoped<TokenService<TUser>>();
         services.TryAddScoped<MfaService<TUser>>();
         services.TryAddScoped<ResetService<TUser>>();
+        services.TryAddScoped<AccountDeletionService<TUser>>();
+        services.TryAddSingleton<RecentlyErasedUsers>();
 
         services.TryAddScoped<IAccountService<TUser>>(sp =>
             new AccountServiceLoggingDecorator<TUser>(sp.GetRequiredService<AccountService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));

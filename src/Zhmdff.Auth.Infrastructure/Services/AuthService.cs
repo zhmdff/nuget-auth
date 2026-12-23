@@ -9,6 +9,7 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     private readonly ITokenService<TUser> _tokenService;
     private readonly IMfaService<TUser> _mfaService;
     private readonly IResetService<TUser> _resetService;
+    private readonly AccountDeletionService<TUser> _deletionService;
     private readonly EmailConfirmationOptions _emailConfirmation;
 
     public AuthService(
@@ -16,12 +17,14 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
         ITokenService<TUser> tokenService,
         IMfaService<TUser> mfaService,
         IResetService<TUser> resetService,
+        AccountDeletionService<TUser> deletionService,
         IOptions<AuthPackageOptions> options)
     {
         _accountService = accountService;
         _tokenService = tokenService;
         _mfaService = mfaService;
         _resetService = resetService;
+        _deletionService = deletionService;
         _emailConfirmation = options.Value.EmailConfirmation;
     }
 
@@ -78,6 +81,9 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
     public Task<AuthResult> VerifyTwoFactorAsync(string mfaToken, string code, RequestMetadata metadata)
         => _mfaService.VerifyTwoFactorAsync(mfaToken, code, metadata);
+
+    public Task<AuthResult> DeleteAccountAsync(Guid userId, AccountDeletionProof proof, RequestMetadata metadata)
+        => _deletionService.DeleteAsync(userId, proof, metadata);
 
     public Task<AuthResult> UpdateProfileAsync(Guid userId, UpdateProfileRequest request, RequestMetadata metadata)
         => _accountService.UpdateProfileAsync(userId, request, metadata);

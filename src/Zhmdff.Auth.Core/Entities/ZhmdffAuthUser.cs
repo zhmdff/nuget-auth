@@ -9,6 +9,9 @@ public abstract class BaseAuthUser
     /// <summary>Stored in <see cref="PasswordHash"/> for users who only log in with a social provider. No password matches it.</summary>
     public const string NoPasswordHash = "!SOCIAL_LOGIN_NO_PASSWORD";
 
+    /// <summary>Stored in <see cref="PasswordHash"/> after the user deleted the account. No password matches it.</summary>
+    public const string DeletedPasswordHash = "!DELETED";
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     [Required]
@@ -18,7 +21,7 @@ public abstract class BaseAuthUser
 
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool HasPassword => !string.IsNullOrEmpty(PasswordHash) && PasswordHash != NoPasswordHash;
+    public bool HasPassword => !string.IsNullOrEmpty(PasswordHash) && !PasswordHash.StartsWith('!');
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

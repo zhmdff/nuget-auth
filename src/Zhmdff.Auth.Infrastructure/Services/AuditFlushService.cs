@@ -11,17 +11,20 @@ public class AuditFlushService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly AuditOptions _options;
     private readonly ILogger<AuditFlushService> _logger;
+    private readonly RecentlyErasedUsers _erasedUsers;
 
     public AuditFlushService(
         Channel<AuditLog> channel,
         IServiceScopeFactory scopeFactory,
         AuditOptions options,
-        ILogger<AuditFlushService> logger)
+        ILogger<AuditFlushService> logger,
+        RecentlyErasedUsers erasedUsers)
     {
         _channel = channel;
         _scopeFactory = scopeFactory;
         _options = options;
         _logger = logger;
+        _erasedUsers = erasedUsers;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -70,7 +73,10 @@ public class AuditFlushService : BackgroundService
             using var scope = _scopeFactory.CreateScope();
             var repo = scope.ServiceProvider.GetRequiredService<IAuditLogRepository>();
             foreach (var log in batch)
+            {
+                _erasedUsers.ClearIfErased(log);
                 await repo.CreateAsync(log);
+            }
             await repo.SaveChangesAsync();
         }
         catch (Exception ex)
