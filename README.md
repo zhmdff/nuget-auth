@@ -538,7 +538,7 @@ Limitations on `net6.0`:
 
 ## Upgrading to 5.0.0
 
-- **Release it together with `@zhmdff/auth-react` 4.0.0.** Version 3.x cannot link accounts or finish 2FA with the new server.
+- **Release it together with `@zhmdff/auth-react` 5.0.0.** Version 3.x cannot link accounts or finish 2FA with the new server.
 - **`net10.0` target:** uses EF Core 10. Since EF Core 9, `Migrate()` stops with an error when the model has changes without a migration, so create the migration before starting the app.
 - **2FA login needs proof of the password step.** `/auth/login`, `/auth/confirm-link` and social login answer `RequiresTwoFactor` with an `MfaToken` and no `User`. Send `{ MfaToken, Code }` to `/auth/mfa/verify`; `UserId` is gone.
 - **Turning 2FA on** moved from `/auth/mfa/verify` to `/auth/mfa/enable` (needs login). `/auth/mfa/setup` refuses when 2FA is already on. `/auth/mfa/disable` turns it off with a code, and `DELETE /admin/users/{id}/mfa` without one.
