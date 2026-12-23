@@ -56,7 +56,8 @@ public class AuthServiceForgotPasswordTests
             deps,
             new[] { _mail.Object },
             new Mock<ILogger<ResetService<TestUser>>>().Object,
-            new Mock<ITokenService<TestUser>>().Object);
+            new Mock<ITokenService<TestUser>>().Object,
+            new DefaultAuthEmailTemplates());
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public class AuthServiceForgotPasswordTests
 
         // Assert
         Assert.True(result.Success);
-        _otpRepo.Verify(r => r.InvalidateAllForUserAsync(user.Id), Times.Once);
+        _otpRepo.Verify(r => r.InvalidateAllForUserAsync(user.Id, OtpPurpose.PasswordReset), Times.Once);
         _otpRepo.Verify(r => r.CreateAsync(It.Is<PasswordResetOtp>(o => o.UserId == user.Id)), Times.Once);
         _mail.Verify(m => m.SendAsync(user.Email, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
     }

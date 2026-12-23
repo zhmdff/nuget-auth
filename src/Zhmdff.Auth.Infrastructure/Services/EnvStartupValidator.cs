@@ -135,27 +135,27 @@ public class EnvStartupValidator
         }
 
         // Mail Provider Validation (Warning only)
-        if (_options.PasswordReset.Enabled)
+        if (_options.PasswordReset.Enabled || _options.EmailConfirmation.Enabled)
         {
             var provider = _options.PasswordReset.MailProvider.ToLowerInvariant();
 
             if (provider == "mailgun")
             {
                 if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunDomain))
-                    _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Forgot password features will not work.");
+                    _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_DOMAIN is not set. Password reset and email confirmation will not work.");
 
                 if (string.IsNullOrWhiteSpace(_options.PasswordReset.MailgunApiKey))
-                    _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Forgot password features will not work.");
+                    _logger.LogWarning("[EnvValidator] AUTH_MAILGUN_API_KEY is not set. Password reset and email confirmation will not work.");
             }
             else if (provider == "brevo")
             {
                 if (string.IsNullOrWhiteSpace(_options.PasswordReset.BrevoApiKey))
-                    _logger.LogWarning("[EnvValidator] AUTH_BREVO_API_KEY is not set. Forgot password features will not work.");
+                    _logger.LogWarning("[EnvValidator] AUTH_BREVO_API_KEY is not set. Password reset and email confirmation will not work.");
             }
             else if (provider == "smtp" || provider == "gmail")
             {
                 if (string.IsNullOrWhiteSpace(_options.PasswordReset.Smtp.Host))
-                    _logger.LogWarning("[EnvValidator] AUTH_SMTP_HOST is not set. Forgot password features will not work.");
+                    _logger.LogWarning("[EnvValidator] AUTH_SMTP_HOST is not set. Password reset and email confirmation will not work.");
             }
         }
 

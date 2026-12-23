@@ -57,6 +57,12 @@ public class AuthServiceLoggingDecorator<TUser> : IAuthService<TUser> where TUse
     public Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata)
         => _inner.ResetPasswordAsync(request, metadata);
 
+    public Task<AuthResult> SendEmailConfirmationCodeAsync(Guid userId, RequestMetadata metadata)
+        => _inner.SendEmailConfirmationCodeAsync(userId, metadata);
+
+    public Task<AuthResult> ConfirmEmailAsync(Guid userId, string code, RequestMetadata metadata)
+        => _inner.ConfirmEmailAsync(userId, code, metadata);
+
     public Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
         => _inner.SetupTwoFactorAsync(userId, metadata);
 

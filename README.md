@@ -298,6 +298,7 @@ Behind a reverse proxy every request appears to come from the proxy's IP, so all
 | `Auth:PasswordReset:Enabled` | `AUTH_PASSWORD_RESET_ENABLED` | `false` | Maps forgot/verify/reset endpoints |
 | `Auth:PasswordReset:MailProvider` | `AUTH_MAIL_PROVIDER` | `smtp` | `smtp`, `gmail`, `brevo`, or `mailgun` |
 | `Auth:PasswordReset:OtpExpiryMinutes` | `AUTH_PASSWORD_RESET_OTP_EXPIRY_MINUTES` | `10` | OTP validity window |
+| `Auth:PasswordReset:ResendCooldownSeconds` | `AUTH_PASSWORD_RESET_RESEND_COOLDOWN` | `60` | Time before another code can be sent |
 | `Auth:PasswordReset:MaxOtpVerifyAttempts` | `AUTH_PASSWORD_RESET_MAX_OTP_ATTEMPTS` | `5` | Max failed OTP attempts, shared by `/verify-reset-code` and `/reset-password`. At most 5 codes are sent per user in 24 hours |
 | `Auth:PasswordReset:FromAddress` | `AUTH_MAILGUN_FROM` | `null` | Sender email address |
 | `Auth:PasswordReset:BrevoApiKey` | `AUTH_BREVO_API_KEY` | `""` | Brevo API key |
@@ -308,6 +309,23 @@ Behind a reverse proxy every request appears to come from the proxy's IP, so all
 | `Auth:PasswordReset:Smtp:Username` | `AUTH_SMTP_USER` | `""` | SMTP username |
 | `Auth:PasswordReset:Smtp:Password` | `AUTH_SMTP_PASSWORD` | `""` | SMTP password |
 | `Auth:PasswordReset:Smtp:UseSsl` | `AUTH_SMTP_USE_SSL` | `true` | Use SSL/TLS |
+
+### Email Confirmation
+
+| Hierarchical Key | Flat / Env Key | Default | Description |
+| :-- | :-- | :-- | :-- |
+| `Auth:EmailConfirmation:Enabled` | `AUTH_EMAIL_CONFIRMATION_ENABLED` | `false` | Emails a code after registration and maps `/auth/email/send-code` and `/auth/email/confirm` |
+
+The mail provider, code lifetime, attempts and cooldown come from the `Auth:PasswordReset` settings above, also when password reset itself is off. Registration succeeds even if the email cannot be sent.
+
+Access tokens carry the claim `email_confirmed` (`true` or `false`). Refresh the token after confirming, then require it where you need it:
+
+```csharp
+builder.Services.AddAuthorization(o =>
+    o.AddPolicy("ConfirmedEmail", p => p.RequireClaim("email_confirmed", "true")));
+```
+
+To change the text or language of the emails, register your own `IAuthEmailTemplates` before `AddAuthPackage`.
 
 ### OAuth (Social Login)
 
@@ -371,6 +389,8 @@ Callback paths can be customized via `Auth:OAuth:CallbackPaths:{Google|GitHub|Fa
 | `POST` | `/auth/forgot-password` | Anonymous | `ForgotPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
 | `POST` | `/auth/verify-reset-code` | Anonymous | `VerifyResetCodeRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
 | `POST` | `/auth/reset-password` | Anonymous | `ResetPasswordRequest` | Only mapped when `Auth:PasswordReset:Enabled = true` |
+| `POST` | `/auth/email/send-code` | JWT | None | Only mapped when `Auth:EmailConfirmation:Enabled = true` |
+| `POST` | `/auth/email/confirm` | JWT | `ConfirmEmailRequest` | Only mapped when `Auth:EmailConfirmation:Enabled = true` |
 | `GET` | `/auth/{provider}` | Anonymous | Query: `returnUrl` | Starts OAuth flow for enabled providers |
 | `GET` | `/auth/{callbackPath}` | Anonymous | Query: `code`, `state` | Handles OAuth callback with one-time CSRF state |
 
@@ -443,6 +463,7 @@ All core strategies are registered with `TryAddScoped`. Register your custom imp
 - `ILockoutPolicy`
 - `IAuditLogger`
 - `IAuthEventHandler`
+- `IAuthEmailTemplates` (subject and HTML of the emails)
 - `IOneTimeTicketStore` (link tokens and 2FA login tokens)
 
 ### Running Several Servers
@@ -477,6 +498,7 @@ Limitations on `net6.0`:
 - **Social linking uses a server-side token.** `/auth/confirm-link` takes `{ LinkToken, Password }`. `/auth/link-social` is removed, and `ProviderUserId` is gone from requests, responses, redirects and new audit entries.
 - **Registration returns a refresh token** and sets the refresh cookie, unless a logged-in caller creates the user. Errors no longer include database details.
 - **`/auth/logout` also accepts the refresh token in the body.** Mobile clients send `X-Auth-Client: mobile` and get no cookies.
+- **`ResendCooldownSeconds` now works.** It was ignored, so a second reset code within 60 seconds was sent. Now it is not, and the answer stays the same.
 - **Social emails are confirmed only when the provider verified them.** 4.x marked every social email as confirmed. If you offered GitHub or Facebook login, reset `EmailConfirmed` for those users, because a confirmed account without a password is now linked directly to a verified login with the same email:
 
   ```sql
@@ -487,6 +509,7 @@ Limitations on `net6.0`:
 
 - **Linked accounts are loaded.** `User.SocialAccounts` is filled in login and refresh responses, `/auth/unlink-social` works, and users with only a social login can add a password through `/auth/forgot-password`.
 - **`Solo` mode:** when only one of `Auth:SuperAdmin:Email` and `Auth:SuperAdmin:Username` was set, users without a value in the other field passed as SuperAdmin at login. An empty setting now matches nobody.
+- **Own `IPasswordResetOtpRepository`:** `GetLatestValidByUserIdAsync`, `InvalidateAllForUserAsync` and `CountCreatedSinceAsync` take an `OtpPurpose` and must filter by it.
 - **Own code:** `SocialLoginAsync` and `LinkSocialAccountAsync` take a `SocialUserInfo`, `VerifyTwoFactorAsync` takes the `MfaToken`, and `IAuthService` has a new `EnableTwoFactorAsync`.
 - **`Zhmdff.Auth.Infrastructure.Design`** now has the same version number as the other packages.
 - **`Auth:Database:ExcludeSoftDeletedFromUniqueIndexes`** now also applies when you register the `DbContext` yourself. Before, it was ignored there and stayed `true`.

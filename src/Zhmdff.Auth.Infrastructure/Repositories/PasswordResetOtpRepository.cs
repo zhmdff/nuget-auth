@@ -10,18 +10,18 @@ public class PasswordResetOtpRepository<TUser> : BaseRepository<PasswordResetOtp
     {
     }
 
-    public async Task<PasswordResetOtp?> GetLatestValidByUserIdAsync(Guid userId)
+    public async Task<PasswordResetOtp?> GetLatestValidByUserIdAsync(Guid userId, OtpPurpose purpose)
     {
         return await _context.PasswordResetOtps
-            .Where(o => o.UserId == userId && !o.IsUsed && o.ExpiresAt > DateTime.UtcNow)
+            .Where(o => o.UserId == userId && o.Purpose == purpose && !o.IsUsed && o.ExpiresAt > DateTime.UtcNow)
             .OrderByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync();
     }
 
-    public async Task InvalidateAllForUserAsync(Guid userId)
+    public async Task InvalidateAllForUserAsync(Guid userId, OtpPurpose purpose)
     {
         var otps = await _context.PasswordResetOtps
-            .Where(o => o.UserId == userId && !o.IsUsed)
+            .Where(o => o.UserId == userId && o.Purpose == purpose && !o.IsUsed)
             .ToListAsync();
 
         foreach (var otp in otps)
@@ -59,8 +59,8 @@ public class PasswordResetOtpRepository<TUser> : BaseRepository<PasswordResetOtp
 #endif
     }
 
-    public Task<int> CountCreatedSinceAsync(Guid userId, DateTime since) =>
-        _context.PasswordResetOtps.CountAsync(o => o.UserId == userId && o.CreatedAt > since);
+    public Task<int> CountCreatedSinceAsync(Guid userId, OtpPurpose purpose, DateTime since) =>
+        _context.PasswordResetOtps.CountAsync(o => o.UserId == userId && o.Purpose == purpose && o.CreatedAt > since);
 
     public async Task DeleteExpiredAsync(DateTime before)
     {

@@ -23,6 +23,10 @@ public interface IAuthService<TUser> where TUser : BaseAuthUser, new()
     Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
     Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata);
     Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
+    /// <summary>Emails a code to the logged-in user. Limited to 5 codes a day.</summary>
+    Task<AuthResult> SendEmailConfirmationCodeAsync(Guid userId, RequestMetadata metadata);
+    /// <summary>Sets EmailConfirmed after a correct code. The new state is in access tokens issued from then on.</summary>
+    Task<AuthResult> ConfirmEmailAsync(Guid userId, string code, RequestMetadata metadata);
     Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata);
     /// <summary>Turns 2FA on for a logged-in user, after a correct code for the secret from SetupTwoFactorAsync.</summary>
     Task<AuthResult> EnableTwoFactorAsync(Guid userId, string code, RequestMetadata metadata);

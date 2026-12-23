@@ -2,8 +2,15 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Zhmdff.Auth;
 
+/// <summary>What an emailed code may be used for. Stored as a number: never change existing values.</summary>
+public enum OtpPurpose
+{
+    PasswordReset = 0,
+    EmailConfirmation = 1
+}
+
 /// <summary>
-/// Stores a single password-reset OTP request.
+/// Stores a single emailed code: for a password reset or, despite the name, for an email confirmation.
 /// The raw OTP is never persisted — only its SHA-256 hash.
 /// </summary>
 public class PasswordResetOtp
@@ -11,6 +18,8 @@ public class PasswordResetOtp
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid UserId { get; set; }
+
+    public OtpPurpose Purpose { get; set; } = OtpPurpose.PasswordReset;
 
     /// <summary>SHA-256 hex hash of the raw 6-digit OTP.</summary>
     [Required]

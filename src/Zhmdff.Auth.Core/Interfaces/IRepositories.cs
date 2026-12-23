@@ -75,10 +75,10 @@ public interface IPermissionRepository
 public interface IPasswordResetOtpRepository
 {
     Task<PasswordResetOtp> CreateAsync(PasswordResetOtp otp);
-    /// <summary>Returns the most recent non-expired, non-used OTP for a user.</summary>
-    Task<PasswordResetOtp?> GetLatestValidByUserIdAsync(Guid userId);
-    /// <summary>Marks all existing OTPs for a user as used (called before issuing a new one).</summary>
-    Task InvalidateAllForUserAsync(Guid userId);
+    /// <summary>Returns the most recent non-expired, non-used OTP of a user for this purpose. Must never return one made for another purpose.</summary>
+    Task<PasswordResetOtp?> GetLatestValidByUserIdAsync(Guid userId, OtpPurpose purpose);
+    /// <summary>Marks all existing OTPs of a user for this purpose as used (called before issuing a new one).</summary>
+    Task InvalidateAllForUserAsync(Guid userId, OtpPurpose purpose);
     /// <summary>
     /// Atomically counts one check against the OTP, before the code is compared. False when the OTP is used or
     /// out of attempts; the code must then not be compared at all.
@@ -86,8 +86,8 @@ public interface IPasswordResetOtpRepository
     Task<bool> TryUseAttemptAsync(Guid id, int maxAttempts);
     /// <summary>Gives back an attempt taken by <see cref="TryUseAttemptAsync"/> after the code turned out correct.</summary>
     Task ReleaseAttemptAsync(Guid id);
-    /// <summary>Number of OTPs created for a user since the given time, used or not.</summary>
-    Task<int> CountCreatedSinceAsync(Guid userId, DateTime since);
+    /// <summary>Number of OTPs created for a user and purpose since the given time, used or not.</summary>
+    Task<int> CountCreatedSinceAsync(Guid userId, OtpPurpose purpose, DateTime since);
     Task DeleteExpiredAsync(DateTime before);
 }
 

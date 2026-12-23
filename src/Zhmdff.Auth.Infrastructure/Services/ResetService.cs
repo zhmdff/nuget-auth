@@ -9,24 +9,28 @@ namespace Zhmdff.Auth;
 public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> where TUser : BaseAuthUser, new()
 {
     private const int MaxCodesPerDay = 5;
+    private static readonly TimeSpan MailTimeout = TimeSpan.FromSeconds(10);
 
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IPasswordResetOtpRepository _otpRepository;
     private readonly IMailSender _mailSender;
     private readonly PasswordResetOptions _resetOptions;
     private readonly ITokenService<TUser> _tokenService;
+    private readonly IAuthEmailTemplates _templates;
 
     public ResetService(
         AuthServiceDependencies<TUser> deps,
         IEnumerable<IMailSender> mailSenders,
         ILogger<ResetService<TUser>> logger,
-        ITokenService<TUser> tokenService) : base(deps, logger)
+        ITokenService<TUser> tokenService,
+        IAuthEmailTemplates templates) : base(deps, logger)
     {
         _refreshTokenRepository = deps.RefreshTokenRepository;
         _otpRepository = deps.OtpRepository;
         _mailSender = mailSenders.FirstOrDefault()!;
         _resetOptions = _options.PasswordReset;
         _tokenService = tokenService;
+        _templates = templates;
     }
 
     public async Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata)
@@ -52,45 +56,57 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
             return new AuthResult { Success = true, ErrorMessage = successMessage };
         }
 
-        // Every new code brings fresh attempts, so the number of codes needs a limit too.
-        if (await _otpRepository.CountCreatedSinceAsync(user.Id, DateTime.UtcNow.AddDays(-1)) >= MaxCodesPerDay)
-            return new AuthResult { Success = true, ErrorMessage = successMessage, User = UserDto.FromUser(user, null) };
-
-        await _otpRepository.InvalidateAllForUserAsync(user.Id);
-        
-        // Check for recent active OTP to enforce cooldown
-        var lastOtp = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
-        if (lastOtp != null)
+        // Too many codes or too soon: same answer, so the client learns nothing about the account.
+        var code = await CreateCodeAsync(user, OtpPurpose.PasswordReset, metadata);
+        if (code != null)
         {
-            var elapsed = DateTime.UtcNow - lastOtp.CreatedAt;
-            if (elapsed.TotalSeconds < _resetOptions.ResendCooldownSeconds)
-            {
-                // Cooldown: Still return success message to the client, but don't send a new email yet.
-                // Or we can return an error if we want the user to know they are spamming, 
-                // but that also confirms the email exists.
-                return new AuthResult { Success = true, ErrorMessage = successMessage, User = UserDto.FromUser(user, null) };
-            }
-            lastOtp.IsUsed = true;
-            await _unitOfWork.SaveChangesAsync();
+            var mail = _templates.PasswordReset(user, code, _resetOptions.OtpExpiryMinutes);
+            await _mailSender.SendAsync(user.Email!, mail.Subject, mail.HtmlBody);
         }
 
-        var rawOtp = OtpHelper.GenerateOtp(6);
-        var otpHash = OtpHelper.HashOtp(rawOtp, user.Id.ToString());
-
-        var entry = new PasswordResetOtp
-        {
-            UserId = user.Id,
-            OtpHash = otpHash,
-            ExpiresAt = DateTime.UtcNow.AddMinutes(_resetOptions.OtpExpiryMinutes),
-            IpAddress = metadata.IpAddress
-        };
-
-        await _otpRepository.CreateAsync(entry);
-        await _unitOfWork.SaveChangesAsync();
-        var html = BuildOtpEmail(rawOtp, _resetOptions.OtpExpiryMinutes);
-        await _mailSender.SendAsync(user.Email!, "Your password reset code", html);
-
         return new AuthResult { Success = true, ErrorMessage = successMessage, User = UserDto.FromUser(user, null) };
+    }
+
+    public async Task<AuthResult> SendEmailConfirmationCodeAsync(Guid userId, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (!_options.EmailConfirmation.Enabled || user == null || user.IsDeleted || !user.IsActive)
+            return new AuthResult { Success = false, ErrorMessage = "Invalid request." };
+        if (string.IsNullOrEmpty(user.Email)) return new AuthResult { Success = false, ErrorMessage = "The account has no email." };
+        if (user.EmailConfirmed) return new AuthResult { Success = false, ErrorMessage = "The email is already confirmed." };
+
+        var code = await CreateCodeAsync(user, OtpPurpose.EmailConfirmation, metadata);
+        if (code == null) return new AuthResult { Success = false, ErrorMessage = "A code was sent recently. Try again later." };
+
+        try
+        {
+            // Registration waits for this, so a mail server that hangs must not hold it up.
+            var mail = _templates.EmailConfirmation(user, code, _resetOptions.OtpExpiryMinutes);
+            await _mailSender.SendAsync(user.Email, mail.Subject, mail.HtmlBody).WaitAsync(MailTimeout);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not send the email confirmation code to user {UserId}", user.Id);
+            return new AuthResult { Success = false, ErrorMessage = "The email could not be sent. Try again later." };
+        }
+
+        return new AuthResult { Success = true };
+    }
+
+    public async Task<AuthResult> ConfirmEmailAsync(Guid userId, string code, RequestMetadata metadata)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (!_options.EmailConfirmation.Enabled || user == null || user.IsDeleted || !user.IsActive)
+            return new AuthResult { Success = false, ErrorMessage = "Invalid request." };
+        if (user.EmailConfirmed) return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
+
+        var entry = await CheckCodeAsync(user, code, OtpPurpose.EmailConfirmation);
+        if (entry == null) return new AuthResult { Success = false, ErrorMessage = "The code is invalid or has expired." };
+
+        entry.IsUsed = true;
+        user.EmailConfirmed = true;
+        await _unitOfWork.SaveChangesAsync();
+        return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
     }
 
     public async Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata)
@@ -102,7 +118,7 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
         if (user == null || user.IsDeleted || !user.IsActive)
             return new AuthResult { Success = false, ErrorMessage = "Invalid request." };
 
-        if (await CheckCodeAsync(user, request.Otp) == null)
+        if (await CheckCodeAsync(user, request.Otp, OtpPurpose.PasswordReset) == null)
             return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired.", User = UserDto.FromUser(user, null) };
 
         return new AuthResult { Success = true, User = UserDto.FromUser(user, null) };
@@ -120,7 +136,7 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
 
         if (_options.Preset == AuthPreset.Solo && !await _permissionResolver.IsSuperAdminAsync(user)) return new AuthResult { Success = false, ErrorMessage = "Invalid request" };
 
-        var entry = await CheckCodeAsync(user, request.Otp);
+        var entry = await CheckCodeAsync(user, request.Otp, OtpPurpose.PasswordReset);
         if (entry == null)
         {
             return new AuthResult { Success = false, ErrorMessage = "OTP is invalid or has expired", User = UserDto.FromUser(user, null) };
@@ -151,39 +167,50 @@ public class ResetService<TUser> : BaseAuthService<TUser>, IResetService<TUser> 
         }, _ => "Password reset failed");
     }
 
-    /// <summary>The user's current OTP if <paramref name="code"/> matches it, otherwise null. Wrong codes use up an attempt.</summary>
-    private async Task<PasswordResetOtp?> CheckCodeAsync(TUser user, string code)
+    /// <summary>Saves a new code and returns it, or null when the last one is too recent or the daily limit is reached.</summary>
+    private async Task<string?> CreateCodeAsync(TUser user, OtpPurpose purpose, RequestMetadata metadata)
     {
-        var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id);
+        // Every new code brings fresh attempts, so the number of codes needs a limit too.
+        if (await _otpRepository.CountCreatedSinceAsync(user.Id, purpose, DateTime.UtcNow.AddDays(-1)) >= MaxCodesPerDay) return null;
+
+        var last = await _otpRepository.GetLatestValidByUserIdAsync(user.Id, purpose);
+        if (last != null && (DateTime.UtcNow - last.CreatedAt).TotalSeconds < _resetOptions.ResendCooldownSeconds) return null;
+
+        await _otpRepository.InvalidateAllForUserAsync(user.Id, purpose);
+
+        var code = OtpHelper.GenerateOtp(6);
+        await _otpRepository.CreateAsync(new PasswordResetOtp
+        {
+            UserId = user.Id,
+            Purpose = purpose,
+            OtpHash = HashCode(user, code, purpose),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(_resetOptions.OtpExpiryMinutes),
+            IpAddress = metadata.IpAddress
+        });
+        await _unitOfWork.SaveChangesAsync();
+        return code;
+    }
+
+    // A confirmation code proves one address, so it must stop working if the user's email changes.
+    private static string HashCode(TUser user, string code, OtpPurpose purpose) =>
+        OtpHelper.HashOtp(code, purpose == OtpPurpose.EmailConfirmation ? $"{user.Id}:{user.NormalizedEmail}" : user.Id.ToString());
+
+    /// <summary>The user's current OTP if <paramref name="code"/> matches it, otherwise null. Wrong codes use up an attempt.</summary>
+    private async Task<PasswordResetOtp?> CheckCodeAsync(TUser user, string? code, OtpPurpose purpose)
+    {
+        if (string.IsNullOrEmpty(code)) return null;
+        var entry = await _otpRepository.GetLatestValidByUserIdAsync(user.Id, purpose);
         if (entry == null) return null;
 
         // Counted before comparing: parallel guesses would otherwise all see the same free attempt.
         if (!await _otpRepository.TryUseAttemptAsync(entry.Id, _resetOptions.MaxOtpVerifyAttempts)) return null;
 
         var expected = Encoding.UTF8.GetBytes(entry.OtpHash);
-        var actual = Encoding.UTF8.GetBytes(OtpHelper.HashOtp(code, user.Id.ToString()));
+        var actual = Encoding.UTF8.GetBytes(HashCode(user, code, purpose));
         if (!CryptographicOperations.FixedTimeEquals(expected, actual)) return null;
 
         // The same code is checked again by /reset-password, possibly several times if the new password is refused.
         await _otpRepository.ReleaseAttemptAsync(entry.Id);
         return entry;
     }
-
-    private static string BuildOtpEmail(string otp, int expiryMinutes) => $"""
-        <!DOCTYPE html>
-        <html>
-            <body style="font-family:Arial,sans-serif;background:#f4f4f4;padding:40px 0">
-                <div style="max-width:480px;margin:auto;background:#fff;border-radius:8px;padding:32px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
-                    <h2 style="margin:0 0 8px">Password Reset</h2>
-                    <p style="color:#555">Use the code below to reset your password. It expires in <strong>{expiryMinutes} minutes</strong>.</p>
-                    <div style="text-align:center;background:#f0f4ff;border-radius:8px;padding:24px;margin:24px 0">
-                        <span style="font-size:1.5rem;font-weight:700;letter-spacing:0.2rem;color:#3b5bdb">{otp}</span>
-                    </div>
-                    <p style="color:#888;font-size:0.85rem">If you did not request this, you can safely ignore this email.</p>
-                    <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
-                    <small style="color:#aaa">&copy; {DateTime.UtcNow.Year} Zhmdff.Auth</small>
-                </div>
-            </body>
-        </html>
-    """;
 }

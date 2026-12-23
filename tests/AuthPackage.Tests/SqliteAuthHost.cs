@@ -17,7 +17,7 @@ public sealed class SqliteAuthHost : IDisposable
 
     public CapturingMailSender Mail { get; } = new();
 
-    public SqliteAuthHost(Action<AuthPackageOptions>? configure = null)
+    public SqliteAuthHost(Action<AuthPackageOptions>? configure = null, Action<IServiceCollection>? register = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -31,6 +31,7 @@ public sealed class SqliteAuthHost : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped<IMailSender>(_ => Mail);
+        register?.Invoke(services);
         services.AddAuthPackageInternal<ZhmdffAuthUser>(config, o =>
         {
             o.PasswordReset.Enabled = true;
@@ -101,9 +102,13 @@ public sealed class SqliteAuthHost : IDisposable
     public sealed class CapturingMailSender : IMailSender
     {
         public List<string> Codes { get; } = new();
+        public List<string> Subjects { get; } = new();
+        public bool IsDown { get; set; }
 
         public Task SendAsync(string to, string subject, string htmlBody)
         {
+            if (IsDown) throw new InvalidOperationException("mail server is down");
+            Subjects.Add(subject);
             Codes.Add(Regex.Match(htmlBody, @">(\d{6})<").Groups[1].Value);
             return Task.CompletedTask;
         }

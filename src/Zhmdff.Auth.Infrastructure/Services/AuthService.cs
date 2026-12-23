@@ -9,21 +9,30 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
     private readonly ITokenService<TUser> _tokenService;
     private readonly IMfaService<TUser> _mfaService;
     private readonly IResetService<TUser> _resetService;
+    private readonly EmailConfirmationOptions _emailConfirmation;
 
     public AuthService(
         IAccountService<TUser> accountService,
         ITokenService<TUser> tokenService,
         IMfaService<TUser> mfaService,
-        IResetService<TUser> resetService)
+        IResetService<TUser> resetService,
+        IOptions<AuthPackageOptions> options)
     {
         _accountService = accountService;
         _tokenService = tokenService;
         _mfaService = mfaService;
         _resetService = resetService;
+        _emailConfirmation = options.Value.EmailConfirmation;
     }
 
-    public Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
-        => _accountService.RegisterAsync(request, metadata, caller);
+    public async Task<AuthResult> RegisterAsync(RegisterRequest request, RequestMetadata metadata, ClaimsPrincipal? caller = null)
+    {
+        var result = await _accountService.RegisterAsync(request, metadata, caller);
+        // The account exists either way: a failed email is logged, and the user can ask for another code.
+        if (_emailConfirmation.Enabled && result.Success && !string.IsNullOrEmpty(result.User?.Email))
+            await _resetService.SendEmailConfirmationCodeAsync(result.User.Id, metadata);
+        return result;
+    }
 
     public Task<AuthResult> LoginAsync(LoginRequest request, RequestMetadata metadata)
         => _accountService.LoginAsync(request, metadata);
@@ -54,6 +63,12 @@ public class AuthService<TUser> : IAuthService<TUser> where TUser : BaseAuthUser
 
     public Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata)
         => _resetService.ResetPasswordAsync(request, metadata);
+
+    public Task<AuthResult> SendEmailConfirmationCodeAsync(Guid userId, RequestMetadata metadata)
+        => _resetService.SendEmailConfirmationCodeAsync(userId, metadata);
+
+    public Task<AuthResult> ConfirmEmailAsync(Guid userId, string code, RequestMetadata metadata)
+        => _resetService.ConfirmEmailAsync(userId, code, metadata);
 
     public Task<TwoFactorSetupResult> SetupTwoFactorAsync(Guid userId, RequestMetadata metadata)
         => _mfaService.SetupTwoFactorAsync(userId, metadata);

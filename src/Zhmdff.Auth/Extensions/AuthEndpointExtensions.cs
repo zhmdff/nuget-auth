@@ -84,6 +84,12 @@ public static class AuthEndpointExtensions
         authGroup.MapPut("/profile", HandleUpdateProfile<TUser>);
         authGroup.MapPost("/unlink-social", HandleUnlinkSocial<TUser>);
 
+        if (options.EmailConfirmation.Enabled)
+        {
+            authGroup.MapPost("/email/send-code", HandleSendEmailCode<TUser>);
+            authGroup.MapPost("/email/confirm", HandleConfirmEmail<TUser>);
+        }
+
         if (options.PasswordReset.Enabled)
         {
             group.MapPost("/forgot-password", async (ForgotPasswordRequest request, IAuthService<TUser> authService, HttpContext context) =>
@@ -335,6 +341,26 @@ public static class AuthEndpointExtensions
         if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
 
         var result = await authService.UnlinkSocialAccountAsync(guid, request.Provider, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleSendEmailCode<TUser>(IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.SendEmailConfirmationCodeAsync(guid, GetMetadata(context));
+        return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    private static async Task<IResult> HandleConfirmEmail<TUser>(ConfirmEmailRequest request, IAuthService<TUser> authService, HttpContext context)
+        where TUser : BaseAuthUser, new()
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var guid)) return Results.Unauthorized();
+
+        var result = await authService.ConfirmEmailAsync(guid, request.Code, GetMetadata(context));
         return result.Success ? Results.Ok(result) : Results.BadRequest(result);
     }
 

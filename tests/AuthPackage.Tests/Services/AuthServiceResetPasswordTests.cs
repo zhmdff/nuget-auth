@@ -76,7 +76,8 @@ public class AuthServiceResetPasswordTests : IDisposable
             deps,
             Enumerable.Empty<IMailSender>(),
             new Mock<ILogger<ResetService<TestUser>>>().Object,
-            _tokenService.Object);
+            _tokenService.Object,
+            new DefaultAuthEmailTemplates());
     }
 
     [Fact]

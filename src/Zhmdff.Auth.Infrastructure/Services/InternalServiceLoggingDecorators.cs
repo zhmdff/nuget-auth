@@ -443,10 +443,24 @@ public class ResetServiceLoggingDecorator<TUser> : IResetService<TUser> where TU
             metadata.UserAgent,
             request.Identifier);
 
-        // LEAK PREVENTION: Stripping User profile from the result. 
+        // LEAK PREVENTION: Stripping User profile from the result.
         // If the client needs to login after reset, they should perform a standard login.
         result.User = null;
 
+        return result;
+    }
+
+    public async Task<AuthResult> SendEmailConfirmationCodeAsync(Guid userId, RequestMetadata metadata)
+    {
+        var result = await _inner.SendEmailConfirmationCodeAsync(userId, metadata);
+        await _auditLogger.LogAsync("EmailConfirmationCodeSent", result.Success, "User", userId.ToString(), result.ErrorMessage, userId, metadata.IpAddress, metadata.UserAgent);
+        return result;
+    }
+
+    public async Task<AuthResult> ConfirmEmailAsync(Guid userId, string code, RequestMetadata metadata)
+    {
+        var result = await _inner.ConfirmEmailAsync(userId, code, metadata);
+        await _auditLogger.LogAsync("EmailConfirmed", result.Success, "User", userId.ToString(), result.ErrorMessage, userId, metadata.IpAddress, metadata.UserAgent);
         return result;
     }
 }

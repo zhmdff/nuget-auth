@@ -39,6 +39,7 @@ public class TokenGenerator : ITokenGenerator
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Email, user.Email ?? ""),
+            new("email_confirmed", user.EmailConfirmed ? "true" : "false"),
             new(ClaimTypes.Name, user.UserName ?? user.FullName ?? ""),
         };
 

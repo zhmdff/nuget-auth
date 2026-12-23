@@ -157,7 +157,8 @@ public static class AuthInfrastructureServiceCollectionExtensions
         services.TryAddScoped<IResetService<TUser>>(sp =>
             new ResetServiceLoggingDecorator<TUser>(sp.GetRequiredService<ResetService<TUser>>(), sp.GetRequiredService<IAuditLogger>()));
 
-        if (options.PasswordReset.Enabled)
+        services.TryAddScoped<IAuthEmailTemplates, DefaultAuthEmailTemplates>();
+        if (options.PasswordReset.Enabled || options.EmailConfirmation.Enabled)
         {
             var provider = options.PasswordReset.MailProvider.ToLowerInvariant();
             if (provider == "brevo") services.TryAddScoped<IMailSender, BrevoMailSender>();

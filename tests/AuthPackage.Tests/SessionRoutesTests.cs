@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Zhmdff.Auth.Tests;
@@ -107,6 +108,21 @@ public class SessionRoutesTests
             ? await PostAsync(host, "/auth/refresh", new { register.Result.RefreshToken }, mobile: true)
             : await PostAsync(host, "/auth/refresh", null, cookie: RefreshCookie(register.Response));
         Assert.True(refresh.Response.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task EmailRoutes_NeedLogin_AndConfirm()
+    {
+        var mail = new SqliteAuthHost.CapturingMailSender();
+        await using var host = new HttpAuthHost(o => o.EmailConfirmation.Enabled = true, s => s.AddScoped<IMailSender>(_ => mail));
+        var register = await PostAsync(host, "/auth/register", LoginBody);
+        var code = mail.Codes.Single();
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await PostAsync(host, "/auth/email/confirm", new { Code = code })).Response.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await PostAsync(host, "/auth/email/send-code", null)).Response.StatusCode);
+
+        var confirm = await PostAsync(host, "/auth/email/confirm", new { Code = code }, bearer: register.Result!.AccessToken);
+        Assert.True(confirm.Result!.User!.EmailConfirmed);
     }
 
     [Fact]

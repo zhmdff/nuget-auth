@@ -51,4 +51,6 @@ public interface IResetService<TUser> where TUser : BaseAuthUser, new()
     Task<AuthResult> ForgotPasswordAsync(ForgotPasswordRequest request, RequestMetadata metadata);
     Task<AuthResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, RequestMetadata metadata);
     Task<AuthResult> ResetPasswordAsync(ResetPasswordRequest request, RequestMetadata metadata);
+    Task<AuthResult> SendEmailConfirmationCodeAsync(Guid userId, RequestMetadata metadata);
+    Task<AuthResult> ConfirmEmailAsync(Guid userId, string code, RequestMetadata metadata);
 }

@@ -318,6 +318,14 @@ public class AuthPackageOptions
         if (!string.IsNullOrEmpty(pwResetEnabled) && bool.TryParse(pwResetEnabled, out var pwResetEnabledVal))
             opt.PasswordReset.Enabled = pwResetEnabledVal;
 
+        var emailConfirmEnabled = Get(config, "Auth:EmailConfirmation:Enabled", "AUTH_EMAIL_CONFIRMATION_ENABLED");
+        if (!string.IsNullOrEmpty(emailConfirmEnabled) && bool.TryParse(emailConfirmEnabled, out var emailConfirmEnabledVal))
+            opt.EmailConfirmation.Enabled = emailConfirmEnabledVal;
+
+        if (int.TryParse(
+            Get(config, "Auth:PasswordReset:ResendCooldownSeconds", "AUTH_PASSWORD_RESET_RESEND_COOLDOWN"),
+            out var resendCooldown)) opt.PasswordReset.ResendCooldownSeconds = resendCooldown;
+
         var mailProvider = Get(config, "Auth:PasswordReset:MailProvider", "AUTH_MAIL_PROVIDER");
         if (!string.IsNullOrEmpty(mailProvider)) opt.PasswordReset.MailProvider = mailProvider;
 
@@ -436,6 +444,7 @@ public class AuthPackageOptions
     public RoleOptions Role { get; set; } = new();
     public SecurityHeadersOptions SecurityHeaders { get; set; } = new();
     public PasswordResetOptions PasswordReset { get; set; } = new();
+    public EmailConfirmationOptions EmailConfirmation { get; set; } = new();
     public CorsOptions Cors { get; set; } = new();
 
     /// <summary>
@@ -934,6 +943,16 @@ public class SecurityHeadersOptions
     /// Hierarchical key: <c>Auth:SecurityHeaders:ContentSecurityPolicy</c> | Flat/env key: <c>AUTH_SECURITY_HEADERS_CSP</c>
     /// </summary>
     public string ContentSecurityPolicy { get; set; } = "default-src 'self'";
+}
+
+public class EmailConfirmationOptions
+{
+    /// <summary>
+    /// Emails a code after registration and maps <c>/auth/email/send-code</c> and <c>/auth/email/confirm</c> (default: false).
+    /// The mail settings, code lifetime, attempts and cooldown are shared with <see cref="PasswordResetOptions"/>.
+    /// Hierarchical key: <c>Auth:EmailConfirmation:Enabled</c> | Flat/env key: <c>AUTH_EMAIL_CONFIRMATION_ENABLED</c>
+    /// </summary>
+    public bool Enabled { get; set; } = false;
 }
 
 public class PasswordResetOptions

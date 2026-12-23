@@ -107,6 +107,11 @@ public record MfaEnableRequest(
     [property: MinLength(6, ErrorMessage = "Code must be at least 6 characters.")]
     string Code);
 
+public record ConfirmEmailRequest(
+    [property: Required(ErrorMessage = "Code is required.")]
+    [property: StringLength(6, MinimumLength = 6, ErrorMessage = "Code must be exactly 6 digits.")]
+    string Code);
+
 public record UnlinkSocialRequest(
     [property: Required(ErrorMessage = "Provider is required.")]
     string Provider);
